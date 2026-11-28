@@ -1,9 +1,12 @@
 import { db } from '../db.js'
+import { findGroupById, handleError } from '../utils/utils.js'
 
 export const createGroup = async (req, res)=>{
 
+	console.log("CREATE GROOOOOOOOOOOOUUUUUUUPPPPP")
 	const {name, type, description, memberLimit} = req.body
-	const UID = Number(req.user.subject)
+	const UID = Number(req.user.sub)
+	console.log(UID)
 	const userCampus = req.user.campus
 
 	try {
@@ -111,7 +114,7 @@ const PaginateGroups = async (conditions, page) => {
 
 export const getGroups = async (req, res) => {
 
-	const UID = Number(req.user.subject)
+	const UID = Number(req.user.sub)
 	const page = pagination(req.validated.query.page)
 	if (page.error)
 		return res.status(400).json(page);
@@ -133,8 +136,8 @@ export const getGroups = async (req, res) => {
 			// retrieve all groups based on type and search queries
 			const GroupCondition = {
 				AND: [
-					{members: {none: {userID: Number(req.user.subject)}}},
-					{joinTeams: {none: {userID: Number(req.user.subject)}}},
+					{members: {none: {userID: Number(req.user.sub)}}},
+					{joinTeams: {none: {userID: Number(req.user.sub)}}},
 					FilterAndSearch(type, req.user.campus, search)
 				]
 			}
@@ -152,9 +155,8 @@ export const getGroups = async (req, res) => {
 
 export const getOneGroup = async (req, res) => {
 	const userCampus = req.user.campus
-	const UID = Number(req.user.subject)
+	const UID = Number(req.user.sub)
 	const GID = req.validated.params.id
-	
 	try {
 		const [group, isMember] = await Promise.all([
 			db.group.findUnique({
@@ -176,13 +178,12 @@ export const getOneGroup = async (req, res) => {
 
 		if (!group)
 			return res.status(404).json({error: `Group not found !`})
-		if (group.type === 'team' && group.campus !== userCampus)
-		{
-			console.log(group.campus, userCampus)
+		if (group.type === 'team' && group.campus !== userCampus) {
 			return res.status(403).json({error: `You cannot view Team groups from a different campus`})
 		}
-		if (!isMember)
+		if (!isMember) {
 			return res.status(403).json({error: `You should be member to see group details !`})
+		}
 		return res.status(200).json(group)
 	} catch (error) {
 		console.error(error)
@@ -193,17 +194,10 @@ export const getOneGroup = async (req, res) => {
 export const deleteGroup = async (req, res) => {
 
 	const GID = req.validated.params.id
-	const UID = Number(req.user.subject)
+	const UID = Number(req.user.sub)
 
 	try {
-		const group = await db.group.findUnique({
-			where: {
-				id: GID
-			}
-		})
-		if (!group) {
-			return res.status(404).json({error: 'group not found !'})
-		}
+		const group = await findGroupById(GID)
 		if (group.ownerID === UID) {
 			const deletedGroup = await db.group.delete({
 				where: {
@@ -217,10 +211,6 @@ export const deleteGroup = async (req, res) => {
 		}
 		return res.status(403).json({error: 'operation requires "owner" role'})
 	} catch (error) {
-		console.error(error)
-		if (error.code === 'P2025') {
-			return res.status(404).json({error: 'group not found !'})
-		}
-		return res.status(500).json({error: 'Unexpected error, try later...'})
+		return handleError(res, error, 'group not found !')
 	}
 }

@@ -1,4 +1,6 @@
-import z from 'zod'
+import z, { bigint } from 'zod'
+
+const INT_MAX = 2_147_483_647n
 
 export const GroupSchema = z.object({
 	name: z.string().trim().min(3).max(30),
@@ -19,11 +21,18 @@ export const GroupSchema = z.object({
 	}
 )
 
+/**
+ * generic fuction
+ * Creates a Zod schema for validating positive 32-bit integers.
+ * Accepts a numeric string and transforms it into a JavaScript number.
+*/
 const positiveInt = (name) => {
+
 	const msg = `${name} must be a positif number.`
+
 	return z.string({ error: msg })
-		.refine(v => /^\d+$/.test(v) && Number(v) >= 1, { error: msg, abort: true })
-		.refine(v => Number.isSafeInteger(Number(v)), { error: `${name} too big.` })
+		.refine((v) => /^\d+$/.test(v) && BigInt(v) >= 1n, { error: msg, abort: true })
+		.refine((v) => BigInt(v) <= INT_MAX, { error: `${name} too big.` })
 		.transform(Number);
 }
 
@@ -37,4 +46,12 @@ export const idParamSchema = z.object({
 
 export const reqIdSchema = z.object({
 	requestId: positiveInt("requestId")
+})
+
+export const memberIdSchema = z.object({
+	memberId: positiveInt('memberId')
+})
+
+export const roleBodySchema = z.object({
+	role: z.enum(['MEMBER', 'ADMIN'])
 })
