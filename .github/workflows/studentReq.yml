@@ -1,4 +1,4 @@
-name: B3 tests
+name: Ci tests
 on: [pull_request]
 permissions:
   contents: read
@@ -50,3 +50,73 @@ jobs:
       
             🚀 Ready for review!
             
+# =========================
+  # B2 - Group Service
+  # =========================
+  groups-part:
+    name: B2 Backend Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres-b2:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+
+    defaults:
+      run:
+        working-directory: backend/group-service
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare database
+        run: npx prisma db push
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Start server and run B2 tests
+        run: |
+          npm run dev &
+          sleep 5
+          npm test
+
+      - name: Comment on successful tests
+        if: success() && github.event.pull_request.head.repo.full_name == github.repository
+        uses: peter-evans/create-or-update-comment@v5
+        with:
+          issue-number: ${{ github.event.pull_request.number }}
+          body: |
+            ## ✅ Groups Service — CI Passed!
+
+            🎉 All automated tests passed successfully!
+      
+            ✅ Dependencies installed
+            ✅ Prisma Client generated
+            ✅ PostgreSQL database initialized
+            ✅ Backend tests passed
+      
+            🚀 Ready for review!
