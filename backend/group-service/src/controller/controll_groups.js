@@ -3,10 +3,8 @@ import { findGroupById, handleError } from '../utils/utils.js'
 
 export const createGroup = async (req, res)=>{
 
-	console.log("CREATE GROOOOOOOOOOOOUUUUUUUPPPPP")
 	const {name, type, description, memberLimit} = req.body
 	const UID = Number(req.user.sub)
-	console.log(UID)
 	const userCampus = req.user.campus
 
 	try {
