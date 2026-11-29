@@ -1,4 +1,4 @@
-name: B3 tests
+name: Ci tests
 on: [pull_request]
 permissions:
   contents: read
