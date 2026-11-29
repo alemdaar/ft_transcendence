@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --env-file=.env --test tests/**/*.test.js",
+    "test": "node --env-file-if-exists=.env --test tests/**/*.test.js",
     "postinstall": "prisma skills sync || exit 0",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"
