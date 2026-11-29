@@ -10,4 +10,4 @@ services:
     ports:
       - "${POSTGRES_PORT}:5432"
     volumes:
-      - /home/sfartah/postgres/groups_data:/var/lib/postgresql/data
+      - ${DATABASE_PATH}:/var/lib/postgresql/data

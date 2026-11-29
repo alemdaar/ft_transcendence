@@ -168,6 +168,7 @@ POSTGRES_USER=your_db_user
 POSTGRES_PASSWORD=your_db_password
 POSTGRES_DB=groupsDB
 POSTGRES_PORT=5432
+DATABASE_PATH=your_path_to_your_database_volume
 
 # Prisma Database Connection
 DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${POSTGRES_PORT}/${POSTGRES_DB}?schema=public"
