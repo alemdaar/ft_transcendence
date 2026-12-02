@@ -1,8 +1,7 @@
 import { db } from '../db.js'
-import { findGroupById, handleError } from '../utils/utils.js'
+import { handleError } from '../utils/utils.js'
 
 export const createGroup = async (req, res)=>{
-
 	const {name, type, description, memberLimit} = req.body
 	const UID = Number(req.user.sub)
 	const userCampus = req.user.campus
@@ -33,6 +32,49 @@ export const createGroup = async (req, res)=>{
 	} catch (error) {
 		console.error(error)
 		res.status(500).json({error: 'Unexpected error, try later...'})
+	}
+}
+
+export const updateGroup = async (req, res) => {
+	const GID = req.validated.params.id
+	if (req.group.type === 'team')
+		return res.status(400).json({error: 'can not update team group.'})
+	try {
+		const updatedGr = await db.group.update({
+			where: {
+				id: GID
+			},
+			data: {
+				name: req.body.name,
+				description: req.body.description
+			},
+			omit: {
+				ownerID: true
+			}
+		})
+		return res.status(200).json({ message: 'Group updated successfully.', group: updatedGr})
+	} catch (error) {
+		return handleError(res, error, 'group not found !')
+	}
+}
+
+export const deleteGroup = async (req, res) => {
+
+	const GID = req.validated.params.id
+	const UID = Number(req.user.sub)
+
+	try {
+		const deletedGroup = await db.group.delete({
+			where: {
+				id: GID
+			},
+			omit: {
+				ownerID: true
+			}
+		})
+		return res.status(200).json({message: 'group deleted', deletedGroup})
+	} catch (error) {
+		return handleError(res, error, 'group not found !')
 	}
 }
 
@@ -80,13 +122,13 @@ const pagination = (page) => {
 const buildPaginationObj = (page, totalGroups) => {
 	const totalPages = Math.ceil(totalGroups / page.LIMIT)
 	return {
-    "currentPage": page.pageNumber,
-    "limit": page.LIMIT,
-    "totalGroups": totalGroups,
-    "totalPages": totalPages,
-    "hasPrevPage": page.pageNumber > 1 ? true : false,
-    "hasNextPage": page.pageNumber < totalPages ? true : false
-  }
+		"currentPage": page.pageNumber,
+		"limit": page.LIMIT,
+		"totalGroups": totalGroups,
+		"totalPages": totalPages,
+		"hasPrevPage": page.pageNumber > 1 ? true : false,
+		"hasNextPage": page.pageNumber < totalPages ? true : false
+	}
 }
 
 const PaginateGroups = async (conditions, page) => {
@@ -120,7 +162,8 @@ export const getGroups = async (req, res) => {
 	const scope = req.query.scope
 	try {
 		if (scope === 'mine' || scope === 'pending') {
-			const GroupCondition = scope === 'mine' ? {members : {some: { userID: UID }}} : {joinTeams : {some: { userID: UID, status: 'PENDING'}}}
+			const GroupCondition = scope === 'mine' ? {members : {some: { userID: UID }}} 
+													: {joinTeams : {some: { userID: UID, status: 'PENDING'}}}
 			const result = await PaginateGroups(GroupCondition, page)
 			return res.status(200).json(result)
 		}
@@ -146,69 +189,22 @@ export const getGroups = async (req, res) => {
 		return res.status(400).json({ error: 'scope must be "mine" or "discover"' })
 	} catch (error) {
 		console.error(error);
-        res.status(500).json({ error: 'Failed to fetch groups' });
+		res.status(500).json({ error: 'Failed to fetch groups' });
 	}
 	
 }
 
 export const getOneGroup = async (req, res) => {
 	const userCampus = req.user.campus
-	const UID = Number(req.user.sub)
-	const GID = req.validated.params.id
+	const group = req.group
 	try {
-		const [group, isMember] = await Promise.all([
-			db.group.findUnique({
-				where: {
-					id: GID
-				},
-				omit: {
-					ownerID: true
-				},
-				include: {_count: {select: {members: true}}}
-			}),
-			db.member.findFirst({
-				where: {
-					userID: UID,
-					groupID: GID
-				}
-			})
-		])
-
-		if (!group)
-			return res.status(404).json({error: `Group not found !`})
 		if (group.type === 'team' && group.campus !== userCampus) {
 			return res.status(403).json({error: `You cannot view Team groups from a different campus`})
 		}
-		if (!isMember) {
-			return res.status(403).json({error: `You should be member to see group details !`})
-		}
+		console.log(group)
 		return res.status(200).json(group)
 	} catch (error) {
 		console.error(error)
 		return res.status(500).json({error: 'Unexpected error, try later...'})
-	}
-}
-
-export const deleteGroup = async (req, res) => {
-
-	const GID = req.validated.params.id
-	const UID = Number(req.user.sub)
-
-	try {
-		const group = await findGroupById(GID)
-		if (group.ownerID === UID) {
-			const deletedGroup = await db.group.delete({
-				where: {
-					id: GID
-				},
-				omit: {
-					ownerID: true
-				}
-			})
-			return res.status(200).json({message: 'group deleted', deletedGroup})
-		}
-		return res.status(403).json({error: 'operation requires "owner" role'})
-	} catch (error) {
-		return handleError(res, error, 'group not found !')
 	}
 }

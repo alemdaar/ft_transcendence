@@ -21,6 +21,14 @@ export const GroupSchema = z.object({
 	}
 )
 
+export const uptBodySchema = z.object({
+	name: z.string().trim().min(3).max(30).optional(),
+	description: z.string().trim().max(300).nullable().optional()
+}).strict().refine(
+	(data) => data.name !== undefined || data.description !== undefined,
+	{ message: 'At least one field (name or description) is required.' }
+)
+
 /**
  * generic fuction
  * Creates a Zod schema for validating positive 32-bit integers.
@@ -55,3 +63,4 @@ export const memberIdSchema = z.object({
 export const roleBodySchema = z.object({
 	role: z.enum(['MEMBER', 'ADMIN'])
 })
+

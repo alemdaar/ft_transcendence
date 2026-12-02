@@ -5,6 +5,7 @@ export const validate = (schema, source = 'body') => {
         
         if (!result.success) {
             if (source === 'params' || source === 'query') {
+                console.log(req[source])
                 return res.status(400).json({ 
                     error: result.error.issues[0].message 
                 });

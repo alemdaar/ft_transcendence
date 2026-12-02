@@ -1,12 +1,14 @@
 import Router from 'express';
-import { healthcheck } from '../controller/healthcheck.js'
-import { createGroup, getGroups, getOneGroup, deleteGroup} from '../controller/controll_groups.js'
-import { joinGeneralGroup, joinTeamGroup, approveTeamJoin, rejectTeamJoin, getPendingRequest, getGroupMembers } from '../controller/joinGroup.js'
-import {changeMembersRole} from '../controller/changeMemberRoles.js'
+import { healthcheck } from '../middleware/healthcheck.js'
+import { authenticate } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
-import { authenticate } from '../middleware/JWTauth.js'
-import * as sch from '../ZODSchema/GroupSchema.js'
 import { requireRole } from '../middleware/requireRole.js';
+
+import * as c_grp from '../controller/controll_groups.js'
+import * as c_req from '../controller/controll_requests.js'
+import * as c_mem from '../controller/controll_members.js'
+
+import * as sch from '../ZODSchema/GroupSchema.js'
 
 const appRouter = Router()
 
@@ -15,42 +17,54 @@ appRouter.use(healthcheck)
 appRouter.use(authenticate)
 
 /*Group create, read, delete (upcoming: update)*/
-appRouter.post('/groups', validate(sch.GroupSchema), createGroup)
-appRouter.get('/groups', validate(sch.pageQuerySchema, 'query'), getGroups)
-appRouter.get('/groups/:id', validate(sch.idParamSchema, 'params'), getOneGroup)
-appRouter.delete('/groups/:id', validate(sch.idParamSchema, 'params'), deleteGroup)
+appRouter.post(
+    '/groups',
+    validate(sch.GroupSchema),
+    c_grp.createGroup
+)
 
-/*join general group and request to join for team group*/
-appRouter.post('/groups/:id/join', validate(sch.idParamSchema, 'params'), joinGeneralGroup)
-appRouter.post('/groups/:id/join-request', validate(sch.idParamSchema, 'params'), joinTeamGroup)
+appRouter.delete(
+    '/groups/:id',
+    validate(sch.idParamSchema, 'params'),
+    requireRole('OWNER'),
+    c_grp.deleteGroup
+)
 
-/*list members and pending requests*/
+/*UPDATE group name and description*/
+appRouter.patch(
+    '/groups/:id',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.uptBodySchema),
+    requireRole('ADMIN', 'OWNER'),
+    c_grp.updateGroup
+)
+
+appRouter.get(
+    '/groups',
+    validate(sch.pageQuerySchema, 'query'),
+    c_grp.getGroups
+)
+
+appRouter.get(
+    '/groups/:id',
+    validate(sch.idParamSchema, 'params'),
+    requireRole('ADMIN', 'OWNER', 'MEMBER'),
+    c_grp.getOneGroup
+)
+
+/*join general group*/
+appRouter.post(
+    '/groups/:id/join',
+    validate(sch.idParamSchema, 'params'),
+    c_mem.joinGeneralGroup
+)
+
+/*GET group members*/
 appRouter.get(
     '/groups/:id/members',
     validate(sch.idParamSchema, 'params'),
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
-    getGroupMembers
-)
-appRouter.get(
-    '/groups/:id/join-request',
-    validate(sch.idParamSchema, 'params'),
-    requireRole('OWNER', 'ADMIN'),
-    getPendingRequest)
-
-/*approve or reject request to join*/
-appRouter.patch(
-    '/groups/:id/join-request/:requestId/approve',
-    validate(sch.idParamSchema, 'params'),
-    validate(sch.reqIdSchema, 'params'),
-    requireRole('OWNER', 'ADMIN'),
-    approveTeamJoin
-)
-appRouter.patch(
-    '/groups/:id/join-request/:requestId/reject',
-    validate(sch.idParamSchema, 'params'),
-    validate(sch.reqIdSchema, 'params'),
-    requireRole('OWNER', 'ADMIN'),
-    rejectTeamJoin
+    c_mem.getGroupMembers
 )
 
 /*role promotion and demotion (MEMBER -> ADMIN/ ADMIN -> MEMBER)*/
@@ -60,7 +74,46 @@ appRouter.patch(
     validate(sch.memberIdSchema, 'params'),
     validate(sch.roleBodySchema),
     requireRole('OWNER'),
-    changeMembersRole
+    c_mem.changeMembersRole
 )
+
+/*DELETE member or leave group*/
+appRouter.delete(
+    '/groups/:id/members/:memberId',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.memberIdSchema, 'params'),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_mem.deleteMember
+)
+
+appRouter.post(
+    '/groups/:id/join-request',
+    validate(sch.idParamSchema, 'params'),
+    c_req.joinTeamGroup
+)
+
+appRouter.get(
+    '/groups/:id/join-request',
+    validate(sch.idParamSchema, 'params'),
+    requireRole('OWNER', 'ADMIN'),
+    c_req.getPendingRequest
+)
+
+/*approve or reject request to join*/
+appRouter.patch(
+    '/groups/:id/join-request/:requestId/approve',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.reqIdSchema, 'params'),
+    requireRole('OWNER', 'ADMIN'),
+    c_req.approveTeamJoin
+)
+appRouter.patch(
+    '/groups/:id/join-request/:requestId/reject',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.reqIdSchema, 'params'),
+    requireRole('OWNER', 'ADMIN'),
+    c_req.rejectTeamJoin
+)
+
 
 export default appRouter
