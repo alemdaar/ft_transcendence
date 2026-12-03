@@ -85,14 +85,35 @@ model message {
 	group     Group    @relation(fields: [groupID], references: [id], onDelete: Cascade)
 }
 
-model resources {
-	id          Int   @id @default(autoincrement())
-	groupID     Int
-	addedBy     Int
-	title       String   @db.VarChar
-	description String?  @db.VarChar
-	content     String   @db.Text
-	createdAt   DateTime @default(now()) @db.Timestamptz
+enum ResourceType {
+  NOTE
+  LINK
+  FILE
+}
 
-	group       Group    @relation(fields: [groupID], references: [id], onDelete: Cascade)
+enum ResourceCategory {
+  TUTORIAL
+  EXERCISE
+  DOCUMENTATION
+  OTHER
+}
+
+model resources {
+  id          Int              @id @default(autoincrement())
+  groupID     Int
+  addedBy     Int
+  type        ResourceType
+  category    ResourceCategory
+  title       String
+  description String?
+  content     String
+  fileName    String?
+  mimeType    String?
+  fileSize    Int?
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @db.Timestamptz
+
+  group       Group            @relation(fields: [groupID], references: [id], onDelete: Cascade)
+
+  @@index([groupID, type, category])
 }
