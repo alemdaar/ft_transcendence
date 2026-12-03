@@ -24,7 +24,3 @@ export function verifyAccessTokenClaims(token: string): { userId: number; authVe
     }
     return { userId, authVersion: payload.version, campus: payload.campus };
 }
-
-export function verifyAccessToken(token: string): number {
-    return verifyAccessTokenClaims(token).userId;
-}
