@@ -163,7 +163,7 @@ export const getGroups = async (req, res) => {
 	try {
 		if (scope === 'mine' || scope === 'pending') {
 			const GroupCondition = scope === 'mine' ? {members : {some: { userID: UID }}} 
-													: {joinTeams : {some: { userID: UID, status: 'PENDING'}}}
+													: {joinTeams : {some: { userID: UID}}}
 			const result = await PaginateGroups(GroupCondition, page)
 			return res.status(200).json(result)
 		}
@@ -171,7 +171,7 @@ export const getGroups = async (req, res) => {
 			if (req.query.type !== undefined 
 			&& req.query.type !== 'team' 
 			&& req.query.type !== 'general') {
-				return {error: 'type must be team or general'}
+				return res.status(400).json({error: 'type must be team or general'})
 			}
 			const {type, search, sort} = req.query
 			// retrieve all groups based on type and search queries

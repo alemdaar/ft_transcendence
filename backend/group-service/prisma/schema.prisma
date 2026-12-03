@@ -64,13 +64,15 @@ model member {
 }
 
 model join_team {
-	id          Int        @id @default(autoincrement())
-	groupID     Int
-	userID      Int
-	status      RequestStatus
-	requestedAt DateTime      @default(now()) @db.Timestamptz
+  id          Int      @id @default(autoincrement())
+  groupID     Int
+  userID      Int
+  requestedAt DateTime @default(now()) @db.Timestamptz
 
-	group       Group         @relation(fields: [groupID], references: [id], onDelete: Cascade)
+  group       Group    @relation(fields: [groupID], references: [id], onDelete: Cascade)
+
+// enforces one pending request per user/group at the database level
+  @@unique([groupID, userID])
 }
 
 model message {

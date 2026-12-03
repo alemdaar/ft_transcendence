@@ -16,7 +16,7 @@ export const joinTeamGroup = async (req, res) => {
 				include: { _count: { select: { members: true } } }
 			}),
 			db.member.findFirst({ where: { groupID: GID, userID: UID } }),
-			db.join_team.findFirst({ where: { groupID: GID, userID: UID, status: 'PENDING' } })
+			db.join_team.findFirst({ where: { groupID: GID, userID: UID} })
 		])
 
 		if (!group) {
@@ -42,8 +42,7 @@ export const joinTeamGroup = async (req, res) => {
 		await db.join_team.create({
 			data: {
 				groupID: GID,
-				userID: UID,
-				status: 'PENDING'
+				userID: UID
 			}
 		})
 		return res.status(201).json({ message: "Join request sent successfully. Waiting for owner approval." })
@@ -61,8 +60,7 @@ export const getPendingRequest = async (req, res) => {
 	try {
 		const joinTeams = await db.join_team.findMany({
 			where: {
-				groupID: GID,
-				status: 'PENDING'
+				groupID: GID
 			},
 			select: {
 				id: true,
@@ -112,8 +110,7 @@ export const approveTeamJoin = async (req, res) => {
 			const request = await tx.join_team.delete({
 				where: {
 					id: requestId,
-					groupID: GID,
-					status: 'PENDING'
+					groupID: GID
 				}
 			})
 
@@ -145,11 +142,10 @@ export const rejectTeamJoin = async (req, res) => {
 	}
 
 	try {
-		const result = await db.join_team.delete({
+		await db.join_team.delete({
 			where: {
 				id: requestId,
-				groupID: GID,
-				status: 'PENDING'
+				groupID: GID
 			}
 		})
 		res.status(200).json({message: 'Join request rejected successfully.'})
