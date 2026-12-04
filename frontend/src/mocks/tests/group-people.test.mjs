@@ -4,15 +4,15 @@ import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { normalizeGroupPeople, isGroupOwner } from '../utils/groupPeople.js';
+import { normalizeGroupPeople, isGroupOwner } from '../../utils/groupPeople.js';
 
-const fetchSource = (await readFile(new URL('../services/groupFetch.js', import.meta.url), 'utf8'))
+const fetchSource = (await readFile(new URL('../../services/groupFetch.js', import.meta.url), 'utf8'))
   .replace(/import \{ authorizedFetch \} from [^;]+;/, 'const authorizedFetch = (...args) => globalThis.groupTestFetch(...args);')
-  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
+  .replace('../utils/apiError.js', new URL('../../utils/apiError.js', import.meta.url).href);
 const fetchModule = 'data:text/javascript,' + encodeURIComponent(fetchSource);
-const source = (await readFile(new URL('../services/groupPeople.js', import.meta.url), 'utf8'))
+const source = (await readFile(new URL('../../services/groupPeople.js', import.meta.url), 'utf8'))
   .replace("'./groupFetch'", JSON.stringify(fetchModule))
-  .replace('../utils/groupPeople.js', new URL('../utils/groupPeople.js', import.meta.url).href);
+  .replace('../utils/groupPeople.js', new URL('../../utils/groupPeople.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const member = { id: 9, userID: 89, role: 'MEMBER', joinedAt: '2026-11-18T10:55:05.657Z', profile: { id: 89, username: 'user_89', avatarUrl: '/avatar.png' } };

@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
 @keyframes otp-caret-blink {
-  0%, 49%, 100% { opacity: 1; }
-  50%, 99% { opacity: 0; }
+  0%,
+  49%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  99% {
+    opacity: 0;
+  }
 }
 
 .otp-caret {
@@ -14,17 +21,10 @@
   background-size: 20px 20px;
 }
 
-.dark .verification-card {
-  --bg: #1b1d1e;
-  --surface: #222325;
-  --line: #3b3e40;
-  --soft: #323438;
-  --fg: #f0f1f2;
-  --muted: #a0a2a5;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .otp-caret { animation: none; }
+  .otp-caret {
+    animation: none;
+  }
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -82,6 +82,10 @@
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
   --danger-line: #fecaca;
+  --info: #1d4ed8;
+  --info-soft: #eaf2ff;
+  --warning: #a45209;
+  --warning-soft: #fff1d9;
 }
 .dark {
   color-scheme: dark;
@@ -102,6 +106,10 @@
   --danger: #fca5a5;
   --danger-soft: #3b222c;
   --danger-line: #713b49;
+  --info: #a4caff;
+  --info-soft: #203553;
+  --warning: #f3ca85;
+  --warning-soft: #3c3021;
 }
 @theme inline {
   --color-selected: var(--selected);
@@ -128,6 +136,15 @@
   }
   body {
     @apply bg-bg text-fg font-sans antialiased;
+    margin: 0;
+    min-width: 0;
+  }
+  #root {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: 3px;
   }
   ::-webkit-scrollbar {
     width: 6px;
@@ -158,13 +175,26 @@
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-danger-soft px-5 py-2.5 text-sm font-semibold text-danger ring-1 ring-danger-line transition-all hover:bg-danger-soft active:scale-[0.98];
   }
   .card {
-    @apply rounded-2xl bg-surface p-5 ring-1 ring-line shadow-sm;
+    @apply min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6;
   }
   .input {
     @apply w-full rounded-xl border-0 bg-bg px-4 py-3 text-sm text-fg ring-1 ring-inset ring-line placeholder:text-muted focus:ring-2 focus:ring-brand-500 transition-all;
   }
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+  .badge-open {
+    color: var(--highlight);
+    background: var(--selected);
+  }
+  .badge-online {
+    color: var(--info);
+    background: var(--info-soft);
+  }
+  .badge-campus,
+  .badge-team {
+    color: var(--warning);
+    background: var(--warning-soft);
   }
 }
 
@@ -200,12 +230,6 @@
   background: #21263766;
   backdrop-filter: blur(4px);
 }
-.app-content > main {
-  min-height: auto;
-  padding: 0;
-  background: transparent;
-}
-
 .filter-input {
   background-color: var(--surface);
   border: 1px solid color-mix(in srgb, var(--muted) 28%, var(--surface));

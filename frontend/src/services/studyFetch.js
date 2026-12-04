@@ -11,5 +11,5 @@ export async function studyFetch(path, options = {}) {
     const { studyTestTokenFetch } = await import('../mocks/study-token/fetch.js');
     return studyTestTokenFetch(path, options);
   }
-  return authorizedFetch(path, options);
+  return authorizedFetch('/api/study' + path, options);
 }

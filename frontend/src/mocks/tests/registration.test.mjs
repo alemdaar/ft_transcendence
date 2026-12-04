@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const source = (
   await readFile(
-    new URL("../services/registration.js", import.meta.url),
+    new URL("../../services/registration.js", import.meta.url),
     "utf8",
   )
 ).replace(

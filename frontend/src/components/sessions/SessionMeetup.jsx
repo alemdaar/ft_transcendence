@@ -1,10 +1,6 @@
-function arrival(onWay, arrived) {
-  if (arrived) return "Arrived";
-  if (onWay) return "On the way";
-  return "Not on the way yet";
-}
+import SessionArrivalStatus from "./SessionArrivalStatus";
 
-export default function SessionMeetup({ meetup }) {
+export default function SessionMeetup({ meetup, pending = false }) {
   const date = new Date(meetup.meetTime);
   const time = Number.isNaN(date.getTime())
     ? "Not available"
@@ -14,12 +10,9 @@ export default function SessionMeetup({ meetup }) {
         timeZone: "UTC",
       });
   return (
-    <section
-      className="border-t border-line pt-6"
-      aria-labelledby="meetup-title"
-    >
+    <section className="space-y-4" aria-labelledby="meetup-title">
       <h3 id="meetup-title" className="mb-4 text-lg font-semibold">
-        Meetup
+        {pending ? "Proposed meetup" : "Meetup"}
       </h3>
       <dl className="grid gap-5 text-sm sm:grid-cols-2">
         <div>
@@ -32,18 +25,20 @@ export default function SessionMeetup({ meetup }) {
           <dt className="text-muted">Meeting time</dt>
           <dd className="mt-1 font-medium">{time}</dd>
         </div>
-        <div>
-          <dt className="text-muted">Asker status</dt>
-          <dd className="mt-1 font-medium">
-            {arrival(meetup.asker_on_way, meetup.asker_arrived)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted">Helper status</dt>
-          <dd className="mt-1 font-medium">
-            {arrival(meetup.helper_on_way, meetup.helper_arrived)}
-          </dd>
-        </div>
+        {!pending && (
+          <>
+            <SessionArrivalStatus
+              label="Asker status"
+              onWay={meetup.asker_on_way}
+              arrived={meetup.asker_arrived}
+            />
+            <SessionArrivalStatus
+              label="Helper status"
+              onWay={meetup.helper_on_way}
+              arrived={meetup.helper_arrived}
+            />
+          </>
+        )}
       </dl>
     </section>
   );

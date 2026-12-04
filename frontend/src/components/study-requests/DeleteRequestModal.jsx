@@ -9,7 +9,7 @@ export default function DeleteRequestModal({ request, onClose, onDeleted }) {
   async function remove() {
     if (loading) return;
     setLoading(true); setError('');
-    try { await deleteRequest(request.id); onDeleted(); }
+    try { await deleteRequest(request.id); onDeleted(request.id); }
     catch (error) { setError(error.message); }
     finally { setLoading(false); }
   }

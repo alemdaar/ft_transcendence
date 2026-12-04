@@ -7,7 +7,7 @@ const fail = (message, status = 400) => respond({ error: message }, status);
 
 export async function mockStudyFetch(path, options = {}) {
   options.signal?.throwIfAborted();
-  if (path.startsWith('/sessions/')) return mockSessionAction(path, options);
+  if (/^\/sessions\/\d+\//.test(path)) return mockSessionAction(path, options);
   const method = options.method || 'GET';
   const requests = readStudyData();
   const user = studyUserId();
@@ -19,11 +19,11 @@ export async function mockStudyFetch(path, options = {}) {
   }
   if (path === '/peer-request/myactivity/mine') return respond({ succes: requests.filter(post => post.asker_id === user) });
   if (path === '/peer-request/myactivity/iclaimed') return respond({ succes: requests.filter(post => post.helper_id === user && post.status === 'claimed') });
-  const match = path.match(/^\/(?:peer-request\/(?:myactivity\/)?|session\/)(\d+)(\/claim)?$/);
+  const match = path.match(/^\/(?:peer-request\/(?:myactivity\/)?|sessions\/)(\d+)(\/claim)?$/);
   if (!match) return fail('Unknown demo endpoint.', 404);
   const post = requests.find(post => post.id === Number(match[1]));
   if (!post) return fail('Request not found.', 404);
-  if (path.startsWith('/session/')) {
+  if (path.startsWith('/sessions/')) {
     if (![post.asker_id, post.helper_id].includes(user)) return fail('You are not a participant.', 403);
     if (!['pending', 'claimed'].includes(post.status)) return fail('Session not available.', 404);
     const profile = id => studyProfiles[id] || { id: null, username: 'Unknown user', avatarUrl: null };

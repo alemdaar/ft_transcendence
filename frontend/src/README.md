@@ -1,16 +1,19 @@
-# React + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Keep the existing structure:
 
-Currently, two official plugins are available:
+- `pages`: route screens and page composition.
+- `components`: small UI pieces grouped by feature.
+- `hooks`: loading data and managing screen state.
+- `services`: authenticated API requests.
+- `context`: current account state.
+- `utils`: shared data formatting and permissions.
+- `mocks`: all demo data, preview servers, and automated tests.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Run the real frontend with `npm run dev` (backend services required).
+Run the isolated preview with `npm run dev:mock`, then open `http://localhost:5192`.
+See [mock instructions](mocks/README.md) for sample sessions and groups.
 
-## React Compiler
+Validate changes with `npm test`, `npm run lint`, and `npm run build`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Group announcements/chat/resources and video calls are marked **Coming soon**. Their controls send no requests until their endpoints are provided.

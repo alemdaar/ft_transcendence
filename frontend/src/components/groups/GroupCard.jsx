@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom';
+import { Link } from "react-router-dom";
 import GroupActions from "./GroupActions";
 import CardDescription from "../ui/CardDescription";
-import { MapPin, Users } from "lucide-react";
+import { MapPin, Users, Globe, Lock } from "lucide-react";
 
 export default function GroupCard({
   group,
@@ -12,14 +12,25 @@ export default function GroupCard({
 }) {
   const created = group.createdAt ? new Date(group.createdAt) : null;
   return (
-    <article className={`relative min-w-0 rounded-2xl border border-line bg-surface p-5 sm:p-6 ${scope === "mine" ? "transition hover:border-highlight focus-within:ring-2 focus-within:ring-highlight" : ""}`}>
-      {scope === 'mine' && <Link to={'/groups/' + group.id} aria-label={'Open ' + group.name} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-highlight" />}
+    <article
+      className={`relative flex h-full min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 sm:p-6 ${scope === "mine" ? "transition hover:border-highlight focus-within:ring-2 focus-within:ring-highlight" : ""}`}
+    >
+      {scope === "mine" && (
+        <Link
+          to={"/groups/" + group.id}
+          aria-label={"Open " + group.name}
+          className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-highlight"
+        />
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
-        <span className="badge bg-selected text-highlight">
+        <span
+          className={`badge ${group.type === "team" ? "badge-team" : "badge-open"}`}
+        >
+          {group.type === "team" ? <Lock size={13} /> : <Globe size={13} />}
           {group.type === "team" ? "Team" : "General"}
         </span>
         {group.campus && (
-          <span className="badge gap-1 bg-soft text-muted">
+          <span className="badge badge-campus">
             <MapPin size={13} />
             {group.campus}
           </span>
@@ -47,11 +58,7 @@ export default function GroupCard({
           </time>
         )}
       </div>
-      <GroupActions
-        group={group}
-        scope={scope}
-        onChanged={onChanged}
-      />
+      <GroupActions group={group} scope={scope} onChanged={onChanged} />
     </article>
   );
 }

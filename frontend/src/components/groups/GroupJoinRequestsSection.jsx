@@ -44,10 +44,7 @@ export default function GroupJoinRequestsSection({ groupId, onApproved }) {
   }
 
   return (
-    <section
-      aria-labelledby="group-join-requests-title"
-      className="space-y-4 border-t border-line pt-6"
-    >
+    <section aria-labelledby="group-join-requests-title" className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h3
           id="group-join-requests-title"

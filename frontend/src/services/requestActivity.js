@@ -9,7 +9,11 @@ async function request(path, { method = 'GET', body, signal } = {}) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(apiErrorMessage(data, 'Could not complete this request.'));
+  if (!response.ok) {
+    const error = new Error(apiErrorMessage(data, 'Could not complete this request.'));
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -24,6 +28,6 @@ export const editRequest = (id, body) => request('/peer-request/myactivity/' + i
 export const deleteRequest = id => request('/peer-request/myactivity/' + id, { method: 'DELETE' });
 export async function getSession(id, signal) {
   if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw new Error('Invalid session ID.');
-  const data = await request('/session/' + id, { signal });
+  const data = await request('/sessions/' + id, { signal });
   return normalizeSession(data);
 }

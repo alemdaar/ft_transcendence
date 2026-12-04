@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { MessageSquare, Send } from "lucide-react";
+import { MessageSquare, Send, RefreshCw } from "lucide-react";
 import Button from "../ui/Button";
 import SessionMessage from "./SessionMessage";
 import useSessionMessages from "../../hooks/useSessionMessages";
@@ -43,8 +43,14 @@ export default function SessionMessages({ request, profiles, userId }) {
           <MessageSquare size={20} />
           Session chat
         </h2>
-        <Button variant="ghost" disabled={loading || sending} onClick={reload}>
-          Refresh messages
+        <Button
+          variant="ghost"
+          disabled={loading || sending}
+          onClick={reload}
+          aria-label="Refresh messages"
+          title="Refresh messages"
+        >
+          <RefreshCw size={17} aria-hidden="true" />
         </Button>
       </div>
       {loading && (

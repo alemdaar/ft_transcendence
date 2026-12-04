@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { once } from 'node:events';
 import { createServer } from 'vite';
-import defineViteConfig from '../vite.config.js';
+import config from '../../vite.config.js';
 
 test('group API reaches the group service and group pages remain React routes', async () => {
   const seen = [];
@@ -16,7 +16,6 @@ test('group API reaches the group service and group pages remain React routes', 
   upstream.listen(0, '127.0.0.1');
   try {
     await once(upstream, 'listening');
-    const config = defineViteConfig({ mode: 'test', command: 'serve' });
     vite = await createServer({ ...config, configFile: false, server: {
       host: '127.0.0.1', port: 0, open: false,
       proxy: { '/api/groups': { ...config.server.proxy['/api/groups'], target: 'http://127.0.0.1:' + upstream.address().port } },

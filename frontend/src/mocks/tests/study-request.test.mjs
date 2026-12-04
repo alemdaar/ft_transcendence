@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { normalizeSession, normalizeProfile } from '../utils/sessionProfiles.js';
-import { apiErrorMessage } from '../utils/apiError.js';
+import { normalizeSession, normalizeProfile } from '../../utils/sessionProfiles.js';
+import { apiErrorMessage } from '../../utils/apiError.js';
 
 async function loadService(name) {
-  let code = await readFile(new URL('../services/' + name + '.js', import.meta.url), 'utf8');
+  let code = await readFile(new URL('../../services/' + name + '.js', import.meta.url), 'utf8');
   code = code.replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.studyTestFetch(...args);');
   for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js']) {
-    code = code.replace(path, new URL(path, new URL('../services/', import.meta.url)).href);
+    code = code.replace(path, new URL(path, new URL('../../services/', import.meta.url)).href);
   }
   return import('data:text/javascript,' + encodeURIComponent(code));
 }
@@ -64,11 +64,11 @@ test('profile variants, missing images and invalid profiles', () => {
   assert.throws(() => normalizeSession({ succes: {} }), /Unexpected session/);
 });
 
-test('GET session uses singular endpoint and propagates cancellation/errors', async () => {
+test('GET session uses the sessions endpoint and propagates cancellation/errors', async () => {
   const api = await loadService('requestActivity');
   const controller = new AbortController();
   globalThis.studyTestFetch = async (path, options) => {
-    assert.equal(path, '/session/66');
+    assert.equal(path, '/sessions/66');
     assert.equal(options.method, 'GET');
     assert.equal(options.signal, controller.signal);
     return reply(session());
@@ -143,18 +143,18 @@ test('validation errors are readable text rather than object strings', () => {
   assert.equal(apiErrorMessage(null, 'Failed'), 'Failed');
 });
 
-test('authenticated fetch permits singular session API and includes bearer token', async () => {
-  let source = await readFile(new URL('../services/authorizedFetch.js', import.meta.url), 'utf8');
+test('authenticated fetch permits study API paths and includes bearer token', async () => {
+  let source = await readFile(new URL('../../services/authorizedFetch.js', import.meta.url), 'utf8');
   source = source.replace(/import \{ getAccessToken, invalidateAccessToken \} from [^;]+;/, "const getAccessToken = async () => 'test-token'; const invalidateAccessToken = () => {};");
   const { authorizedFetch } = await import('data:text/javascript,' + encodeURIComponent(source));
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async (path, options) => {
-      assert.equal(path, '/session/66');
+      assert.equal(path, '/api/study/sessions/66');
       assert.equal(options.headers.get('Authorization'), 'Bearer test-token');
       return reply(session());
     };
-    assert.equal((await authorizedFetch('/session/66')).status, 200);
+    assert.equal((await authorizedFetch('/api/study/sessions/66')).status, 200);
     await assert.rejects(authorizedFetch('https://example.com/session/66'), /Unsupported/);
   } finally { globalThis.fetch = original; }
 });

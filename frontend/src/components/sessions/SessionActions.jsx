@@ -76,10 +76,7 @@ export default function SessionActions({ request, userId, onUpdated }) {
   }
 
   return (
-    <section
-      aria-label="Session actions"
-      className="space-y-4 border-t border-line pt-6"
-    >
+    <section aria-label="Session actions" className="space-y-4">
       {notice && (
         <SuccessNotice message={notice} onDismiss={() => setNotice("")} />
       )}
@@ -108,7 +105,7 @@ export default function SessionActions({ request, userId, onUpdated }) {
         {permissions.canAccept && (
           <Button disabled={Boolean(busy)} onClick={() => run("accept")}>
             <Check size={16} />
-            {busy === "accept" ? "Accepting…" : "Accept meetup"}
+            {busy === "accept" ? "Accepting…" : "Accept proposal"}
           </Button>
         )}
         {permissions.canTravel && (
@@ -150,7 +147,7 @@ export default function SessionActions({ request, userId, onUpdated }) {
             onClick={() => setConfirmation("leaveit")}
           >
             <X size={16} />
-            Cancel session
+            {permissions.canAccept ? "Decline proposal" : "Cancel session"}
           </Button>
         )}
       </div>
@@ -160,13 +157,17 @@ export default function SessionActions({ request, userId, onUpdated }) {
         busy={Boolean(busy)}
         title={
           confirmation === "leaveit"
-            ? "Cancel this session?"
+            ? permissions.canAccept
+              ? "Decline this proposal?"
+              : "Cancel this session?"
             : "Complete this session?"
         }
       >
         <p className="mb-6 text-sm text-muted">
           {confirmation === "leaveit"
-            ? "The request will reopen and the assigned helper will be removed."
+            ? permissions.canAccept
+              ? "The proposal will be declined and your request will return to the live feed."
+              : "The request will reopen and the assigned helper will be removed."
             : "Confirm that your study session is finished."}
         </p>
         {error && (
@@ -187,7 +188,11 @@ export default function SessionActions({ request, userId, onUpdated }) {
             disabled={Boolean(busy)}
             onClick={() => run(confirmation)}
           >
-            {busy ? "Saving…" : "Confirm"}
+            {busy
+              ? "Saving…"
+              : confirmation === "leaveit" && permissions.canAccept
+                ? "Decline proposal"
+                : "Confirm"}
           </Button>
         </div>
       </Modal>

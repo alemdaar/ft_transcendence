@@ -1,11 +1,17 @@
-import { Search } from 'lucide-react';
+import { Search } from "lucide-react";
 
-const campuses = ['Rabat', 'Med', 'Khouribga', 'Ben guerir'];
+const campuses = ["Rabat", "Med", "Khouribga", "Ben guerir"];
 
-export default function StudyRequestFilters({ search, campus, onSearchChange, onCampusChange }) {
+export default function StudyRequestFilters({
+  search,
+  campus,
+  onSearchChange,
+  onCampusChange,
+  children,
+}) {
   return (
-    <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
-      <div className="relative">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
+      <div className="relative col-span-2 sm:col-span-1">
         <label className="sr-only" htmlFor="request-search">
           Search by topic or description
         </label>
@@ -41,6 +47,7 @@ export default function StudyRequestFilters({ search, campus, onSearchChange, on
           ))}
         </select>
       </div>
+      {children}
     </div>
   );
 }

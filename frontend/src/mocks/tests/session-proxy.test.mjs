@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { once } from 'node:events';
 import { createServer } from 'vite';
-import defineViteConfig from '../vite.config.js';
-const viteConfig = defineViteConfig({ mode: 'test', command: 'serve' });
+import viteConfig from '../../vite.config.js';
 
 test('session API reaches the backend plural route while the session page stays in React', async () => {
   const requests = [];
@@ -33,21 +32,21 @@ test('session API reaches the backend plural route while the session page stays 
     });
     await vite.listen();
     const base = 'http://127.0.0.1:' + vite.httpServer.address().port;
-    const response = await fetch(base + '/session/66', {
+    const response = await fetch(base + '/api/study/sessions/66', {
       headers: { Authorization: 'Bearer local-test-placeholder' },
     });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).succes.id, 66);
     assert.deepEqual(requests[0], { path: '/sessions/66', token: 'Bearer local-test-placeholder' });
-    const failed = await fetch(base + '/session/67');
+    const failed = await fetch(base + '/api/study/sessions/67');
     assert.equal(failed.status, 500);
     assert.deepEqual(await failed.json(), { error: 'UNKOWN_ERROR' });
     for (const action of ['arrived', 'on-the-way', 'accept', 'messages', 'completed', 'leaveit']) {
-      const result = await fetch(base + '/sessions/66/' + action, { method: 'POST' });
+      const result = await fetch(base + '/api/study/sessions/66/' + action, { method: 'POST' });
       assert.equal(result.status, 200);
-      assert.equal(requests.at(-1).path, (action === 'completed' ? '/session/66/' : '/sessions/66/') + action);
+      assert.equal(requests.at(-1).path, '/sessions/66/' + action);
     }
-    assert.equal((await fetch(base + '/sessions/66/messages')).status, 200);
+    assert.equal((await fetch(base + '/api/study/sessions/66/messages')).status, 200);
     const page = await fetch(base + '/sessions/66', { headers: { Accept: 'text/html' } });
     assert.equal(page.status, 200);
     assert.match(page.headers.get('Content-Type'), /text\/html/);

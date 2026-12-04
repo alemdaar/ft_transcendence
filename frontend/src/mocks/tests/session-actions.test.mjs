@@ -1,13 +1,13 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { mockStudyFetch } from '../mocks/study-request/api.js';
-import { readStudyData, readStudyMessages, resetStudyData } from '../mocks/study-request/store.js';
-import { sessionPermissions } from '../utils/sessionPermissions.js';
+import { mockStudyFetch } from '../../mocks/study-request/api.js';
+import { readStudyData, readStudyMessages, resetStudyData } from '../../mocks/study-request/store.js';
+import { sessionPermissions } from '../../utils/sessionPermissions.js';
 
-const source = (await readFile(new URL('../services/studySessions.js', import.meta.url), 'utf8'))
+const source = (await readFile(new URL('../../services/studySessions.js', import.meta.url), 'utf8'))
   .replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.sessionActionFetch(...args);')
-  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
+  .replace('../utils/apiError.js', new URL('../../utils/apiError.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const call = async (path, method = 'POST', body) => {

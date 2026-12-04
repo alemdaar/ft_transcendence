@@ -3,17 +3,19 @@ import CardDescription from "../ui/CardDescription";
 
 export default function StudyRequestCard({ request, children }) {
   return (
-    <article className="min-w-0 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap gap-2">
         <span
-          className={`badge gap-1 ${request.status === "open" ? "bg-selected text-highlight" : "bg-soft text-muted"}`}
+          className={`badge ${request.status === "open" ? "badge-open" : request.status === "pending" ? "badge-team" : "bg-soft text-muted"}`}
         >
           <Clock size={13} aria-hidden="true" />
           {request.status
             ? request.status.charAt(0).toUpperCase() + request.status.slice(1)
             : "Unknown status"}
         </span>
-        <span className="badge gap-1 bg-soft text-fg">
+        <span
+          className={`badge ${request.mode === "online" ? "badge-online" : "badge-open"}`}
+        >
           <Monitor size={13} aria-hidden="true" />
           {request.mode === "online"
             ? "Online"
@@ -22,7 +24,7 @@ export default function StudyRequestCard({ request, children }) {
               : request.mode}
         </span>
         {request.campus && (
-          <span className="badge gap-1 bg-soft text-muted">
+          <span className="badge badge-campus">
             <MapPin size={13} aria-hidden="true" />
             {request.campus}
           </span>

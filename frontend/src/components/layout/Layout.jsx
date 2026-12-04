@@ -1,6 +1,6 @@
-import HeaderAccount from '../auth/HeaderAccount';
-import AccountMenu from '../auth/AccountMenu';
-import useAuth from '../../hooks/useAuth';
+import HeaderAccount from "../auth/HeaderAccount";
+import AccountMenu from "../auth/AccountMenu";
+import useAuth from "../../hooks/useAuth";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
@@ -54,8 +54,12 @@ export default function Layout({ themeButton }) {
   const menu = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const title =
-    navigation.find((item) => item.path === location.pathname || (item.path === "/groups" && location.pathname.startsWith("/groups/")))?.label ||
-    "StudyPeer";
+    navigation.find(
+      (item) =>
+        item.path === location.pathname ||
+        (item.path === "/groups" && location.pathname.startsWith("/groups/")),
+    )?.label ||
+    (location.pathname.startsWith("/sessions/") ? "Session Hub" : "StudyPeer");
 
   useEffect(() => {
     if (sidebarOpen) menu.current?.showModal();
@@ -88,7 +92,14 @@ export default function Layout({ themeButton }) {
           <SidebarLinks />
         </nav>
         <div className="border-t border-line p-3">
-          {user ? <AccountMenu /> : <Link className="sidebar-link" to="/login"><LogIn size={18} />Sign in</Link>}
+          {user ? (
+            <AccountMenu />
+          ) : (
+            <Link className="sidebar-link" to="/login">
+              <LogIn size={18} />
+              Sign in
+            </Link>
+          )}
         </div>
       </aside>
       <dialog
@@ -120,13 +131,24 @@ export default function Layout({ themeButton }) {
             <SidebarLinks onNavigate={() => setSidebarOpen(false)} />
           </nav>
           <div className="border-t border-line p-3">
-            {user ? <AccountMenu onSignedOut={() => setSidebarOpen(false)} /> : <Link to="/login" className="sidebar-link" onClick={() => setSidebarOpen(false)}><LogIn size={18} />Sign in</Link>}
+            {user ? (
+              <AccountMenu onSignedOut={() => setSidebarOpen(false)} />
+            ) : (
+              <Link
+                to="/login"
+                className="sidebar-link"
+                onClick={() => setSidebarOpen(false)}
+              >
+                <LogIn size={18} />
+                Sign in
+              </Link>
+            )}
           </div>
         </div>
       </dialog>
-      <div className="lg:pl-64">
+      <div className="min-w-0 lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur-md lg:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -136,14 +158,14 @@ export default function Layout({ themeButton }) {
             >
               <Menu size={20} />
             </button>
-            <h1 className="text-lg font-bold">{title}</h1>
+            <h1 className="truncate text-lg font-bold">{title}</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {themeButton}
             <HeaderAccount />
           </div>
         </header>
-        <main className="app-content mx-auto max-w-5xl p-4 pb-24 lg:p-8">
+        <main className="app-content mx-auto min-w-0 max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       </div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Eye, Hand } from "lucide-react";
 import Button from "../ui/Button";
 import ClaimMeetupModal from "./ClaimMeetupModal";
@@ -8,6 +9,12 @@ export default function LiveRequestActions({ request, onDetails, onClaimed }) {
   const [showMeetup, setShowMeetup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const navigate = useNavigate();
+  function proposed() {
+    setShowMeetup(false);
+    onClaimed();
+    navigate("/sessions/" + request.id);
+  }
   async function claim() {
     if (loading) return;
     if (request.mode === "insite") {
@@ -50,10 +57,7 @@ export default function LiveRequestActions({ request, onDetails, onClaimed }) {
         <ClaimMeetupModal
           request={request}
           onClose={() => setShowMeetup(false)}
-          onClaimed={() => {
-            setShowMeetup(false);
-            onClaimed();
-          }}
+          onClaimed={proposed}
         />
       )}
     </div>
