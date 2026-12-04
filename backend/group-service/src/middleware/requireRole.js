@@ -28,7 +28,7 @@ export const requireRole = (...roles) => {
     return async (req, res, next) => {
         try {
             const UID = Number(req.user.sub)
-            const GID = req.validated.params.id
+            const GID = req.params.id
             const {group, membership} = await findGroupAndMember(GID, UID)
             if (!roles.includes(membership.role))
                 throw new AppError(`This action requires one of these roles: ${roles.join(', ')}`, 403, APP_ERROR_CODE)

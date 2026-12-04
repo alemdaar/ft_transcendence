@@ -1,36 +1,35 @@
 export const validate = (schema, source = 'body') => {
-    return function(req, res, next) {
-
+    return function (req, res, next) {
         const result = schema.safeParse(req[source]);
-        
+
         if (!result.success) {
             if (source === 'params' || source === 'query') {
-                console.log(req[source])
-                return res.status(400).json({ 
-                    error: result.error.issues[0].message 
+                return res.status(400).json({
+                    error: result.error.issues[0].message,
                 });
             }
-            
-            const fieldErrors = {}
-            result.error.issues.forEach(issue => {
+
+            const fieldErrors = {};
+            result.error.issues.forEach((issue) => {
                 const fieldName = issue.path[0] || 'error';
-                // Only save the first error message per field
                 if (!fieldErrors[fieldName]) {
                     fieldErrors[fieldName] = issue.message;
                 }
             });
-            
-            return res.status(400).json({ 
-                error: fieldErrors 
+
+            return res.status(400).json({
+                error: fieldErrors,
             });
         }
-        
-        if (source === 'body') {
-            req.body = result.data;
+
+        if (source === 'params') {
+            Object.assign(req.params, result.data);
+        } else if (source === 'query') {
+            Object.defineProperty(req, 'query', { value: { ...req.query, ...result.data } });
         } else {
-            req.validated = { ...(req.validated || {}), [source]: { ...(req.validated?.[source] || {}), ...result.data } }
+            req.body = result.data;
         }
 
         next();
-    }
-}
+    };
+};

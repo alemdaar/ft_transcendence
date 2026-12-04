@@ -7,6 +7,7 @@ import { requireRole } from '../middleware/requireRole.js';
 import * as c_grp from '../controller/controll_groups.js'
 import * as c_req from '../controller/controll_requests.js'
 import * as c_mem from '../controller/controll_members.js'
+import * as c_rsc from '../controller/controll_resources.js'
 
 import * as sch from '../ZODSchema/GroupSchema.js'
 
@@ -115,5 +116,25 @@ appRouter.patch(
     c_req.rejectTeamJoin
 )
 
+/**
+ * get resources
+ */
 
+appRouter.get(
+    '/groups/:id/resources',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.resourceQuerySchema, 'query'),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.getAllResources
+);
+/**
+ * add resource
+ */
+appRouter.post(
+    '/groups/:id/resources',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.addRscSchema),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.addResource
+)
 export default appRouter

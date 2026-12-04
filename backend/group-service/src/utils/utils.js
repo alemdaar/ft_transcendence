@@ -13,8 +13,12 @@ export const handleError = (response, error, message) => {
     return response.status(500).json({error: 'Unexpected error, try later...'})
 }
 
-export const fetchProfiles = async (members) => {
-	const ArrayIds = members.map(member => member.userID)
+export const fetchProfiles = async (items, idField = 'userID') => {
+	if (items.length === 0) {
+		return { ProfilesLoaded: null, data: [] }
+	}
+
+	const ArrayIds = [...new Set(items.map(item => item[idField]))]
 	try {
 		const response = await fetch('http://localhost:3000/users/batch', {
 			method: "POST",
@@ -31,15 +35,14 @@ export const fetchProfiles = async (members) => {
 		if (profiles?.length === 0) {
 			throw new Error("No Profile found")
 		}
-		console.log(profiles)
-		const MembersWithProfiles = members.map((member) => {
-			const currentProfile = profiles.find(pr=>pr.id === member.userID) 
-			|| {"id":`${member.userID}`,"username":"Unknown user","avatarUrl":null}
-			return {...member, profile: currentProfile}
+		const itemsWithProfiles = items.map((item) => {
+			const currentProfile = profiles.find(pr => pr.id === item[idField]) 
+			|| {"id": `${item[idField]}`, "username": "Unknown user", "avatarUrl": null}
+			return {...item, profile: currentProfile}
 		})
-		return {ProfilesLoaded: true, data: MembersWithProfiles}
+		return {ProfilesLoaded: true, data: itemsWithProfiles}
 	} catch (error) {
 		console.error(error)
-		return {ProfilesLoaded: false, data: members}
+		return {ProfilesLoaded: false, data: items}
 	}
 }

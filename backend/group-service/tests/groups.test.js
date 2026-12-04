@@ -1145,4 +1145,443 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .expect(200);
     });
   });
+  // =========================================================================
+  // 13. GROUP RESOURCES — CREATE & LIST/FILTER (POST & GET /groups/:id/resources)
+  // =========================================================================
+  describe('13. Group Resources — Create, Filter, RBAC & Stress Tests', () => {
+    let rscGeneralId;
+    let rscTeamId;
+    let emptyGroupId;
+
+    before(async () => {
+      // 1. Create a general group (OWNER + rabatStudentToken as MEMBER)
+      const resGen = await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Resources General Hub', type: 'general' })
+        .expect(201);
+      rscGeneralId = extractGroup(resGen.body).id;
+
+      const joinGen = await request(app)
+        .post(`/groups/${rscGeneralId}/join`)
+        .set('Authorization', `Bearer ${rabatStudentToken}`);
+      assert.ok([200, 201].includes(joinGen.status));
+
+      // 2. Create a team group (OWNER + rabatStudent2Token as MEMBER)
+      const resTeam = await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Resources Team Squad', type: 'team', memberLimit: 3 })
+        .expect(201);
+      rscTeamId = extractGroup(resTeam.body).id;
+
+      await request(app)
+        .post(`/groups/${rscTeamId}/join-request`)
+        .set('Authorization', `Bearer ${rabatStudent2Token}`)
+        .expect(201);
+
+      const pendingRes = await request(app)
+        .get(`/groups/${rscTeamId}/join-request`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      const reqId = pendingRes.body.data[0].id;
+      const appRes = await request(app)
+        .patch(`/groups/${rscTeamId}/join-request/${reqId}/approve`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      assert.ok([200, 201].includes(appRes.status));
+
+      // 3. Create an empty group to test 0-resource responses
+      const resEmpty = await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Empty Resources Group', type: 'general' })
+        .expect(201);
+      emptyGroupId = extractGroup(resEmpty.body).id;
+    });
+
+    after(async () => {
+      // Cascade-deletes all test resources along with the groups
+      for (const gid of [rscGeneralId, rscTeamId, emptyGroupId]) {
+        if (gid) {
+          await request(app)
+            .delete(`/groups/${gid}`)
+            .set('Authorization', `Bearer ${ownerToken}`);
+        }
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // A. POST /groups/:id/resources — Validation & Boundary Edge Cases
+    // -----------------------------------------------------------------------
+    it('400 Bad Request for invalid group :id format (abc, 0, -1, 1.5)', async () => {
+      const validPayload = {
+        type: 'NOTE',
+        category: 'TUTORIAL',
+        title: 'Valid Title',
+        content: 'Some valid note content',
+      };
+
+      for (const badId of ['abc', '0', '-1', '1.5']) {
+        const res = await request(app)
+          .post(`/groups/${badId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send(validPayload)
+          .expect(400);
+        assertErrorString(res);
+      }
+    });
+
+    it('404 Not Found when group does not exist', async () => {
+      await request(app)
+        .post('/groups/99999999/resources')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'OTHER',
+          title: 'Ghost Resource',
+          content: 'Content for missing group',
+        })
+        .expect(404);
+    });
+
+    it('400 Bad Request for invalid or unsupported resource type (FILE, lowercase, missing)', async () => {
+      for (const badType of ['FILE', 'VIDEO', 'note', '', undefined]) {
+        const res = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: badType,
+            category: 'TUTORIAL',
+            title: 'Type Test',
+            content: 'Valid content',
+          })
+          .expect(400);
+        assert.ok(res.body?.error);
+      }
+    });
+
+    it('400 Bad Request for invalid category', async () => {
+      for (const badCategory of ['INVALID', 'tutorial', '', undefined]) {
+        const res = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: 'NOTE',
+            category: badCategory,
+            title: 'Category Test',
+            content: 'Valid content',
+          })
+          .expect(400);
+        assert.ok(res.body?.error);
+      }
+    });
+
+    it('400 Bad Request for title length boundaries (< 2 chars, whitespace-only, > 120 chars)', async () => {
+      for (const badTitle of ['a', '   ', 'x'.repeat(121)]) {
+        const res = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: 'NOTE',
+            category: 'OTHER',
+            title: badTitle,
+            content: 'Valid content',
+          })
+          .expect(400);
+        assert.ok(res.body?.error?.title);
+      }
+    });
+
+    it('400 Bad Request when description exceeds 300 characters', async () => {
+      const res = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'OTHER',
+          title: 'Long Description Test',
+          description: 'd'.repeat(301),
+          content: 'Valid content',
+        })
+        .expect(400);
+      assert.ok(res.body?.error?.description);
+    });
+
+    it('400 Bad Request for cross-field content rules (invalid URL for LINK, >10,000 chars for NOTE, empty content)', async () => {
+      // Empty / whitespace content
+      const emptyRes = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'OTHER',
+          title: 'Empty Content',
+          content: '    ',
+        })
+        .expect(400);
+      assert.ok(emptyRes.body?.error?.content);
+
+      // LINK with non-URL string
+      const badUrlRes = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'LINK',
+          category: 'DOCUMENTATION',
+          title: 'Invalid Link',
+          content: 'not-a-valid-url',
+        })
+        .expect(400);
+      assert.ok(badUrlRes.body?.error?.content);
+
+      // NOTE exceeding 10,000 characters
+      const longNoteRes = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'TUTORIAL',
+          title: 'Oversized Note',
+          content: 'n'.repeat(10001),
+        })
+        .expect(400);
+      assert.ok(longNoteRes.body?.error?.content);
+    });
+
+    // -----------------------------------------------------------------------
+    // B. POST /groups/:id/resources — RBAC & Happy Paths
+    // -----------------------------------------------------------------------
+    it('403 Forbidden when non-members (same or other campus) try to add resources', async () => {
+      const payload = {
+        type: 'NOTE',
+        category: 'OTHER',
+        title: 'Unauthorized Note',
+        content: 'Should not be saved',
+      };
+
+      // Different campus outsider
+      await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${tetouanToken}`)
+        .send(payload)
+        .expect(403);
+
+      // Same campus non-member (not in rscGeneralId or rscTeamId)
+      await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudent3Token}`)
+        .send(payload)
+        .expect(403);
+
+      await request(app)
+        .post(`/groups/${rscTeamId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudent3Token}`)
+        .send(payload)
+        .expect(403);
+    });
+
+    it('201 Created — MEMBER and OWNER create valid LINK and NOTE resources (including boundary lengths)', async () => {
+      // 1. General group MEMBER creates a LINK (TUTORIAL) with trimmed title
+      const linkRes = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .send({
+          type: 'LINK',
+          category: 'TUTORIAL',
+          title: '  Express 5 Routing Docs  ',
+          description: 'Official routing documentation',
+          content: 'https://expressjs.com/en/5x/api.html',
+        })
+        .expect(201);
+
+      assertSuccessMessage(linkRes);
+      assert.equal(linkRes.body.resource.title, 'Express 5 Routing Docs');
+      assert.equal(linkRes.body.resource.addedBy, STUDENT_RABAT_ID);
+      assert.equal(linkRes.body.resource.type, 'LINK');
+      assert.equal(linkRes.body.resource.category, 'TUTORIAL');
+
+      // 2. General group OWNER creates a max-length NOTE (10,000 chars) with null description
+      const noteRes = await request(app)
+        .post(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'EXERCISE',
+          title: 'ab', // exact min length (2)
+          description: null,
+          content: 'n'.repeat(10000), // exact max length (10,000)
+        })
+        .expect(201);
+
+      assert.equal(noteRes.body.resource.addedBy, OWNER_ID);
+      assert.equal(noteRes.body.resource.description, null);
+      assert.equal(noteRes.body.resource.content.length, 10000);
+
+      // 3. Team group MEMBER creates a LINK in rscTeamId (tests group isolation)
+      const teamLinkRes = await request(app)
+        .post(`/groups/${rscTeamId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudent2Token}`)
+        .send({
+          type: 'LINK',
+          category: 'DOCUMENTATION',
+          title: 'Prisma Schema Reference',
+          content: 'https://www.prisma.io/docs',
+        })
+        .expect(201);
+
+      assert.equal(teamLinkRes.body.resource.groupID, rscTeamId);
+      assert.equal(teamLinkRes.body.resource.addedBy, STUDENT_RABAT_2_ID);
+    });
+
+    // -----------------------------------------------------------------------
+    // C. GET /groups/:id/resources — Auth, Query Filters, Ordering & Isolation
+    // -----------------------------------------------------------------------
+    it('400 Bad Request for invalid group :id or invalid query filters', async () => {
+      for (const badId of ['abc', '0', '-1', '1.5']) {
+        await request(app)
+          .get(`/groups/${badId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(400);
+      }
+
+      for (const badQuery of [
+        'type=INVALID',
+        'type=note',
+        'category=INVALID',
+        'category=tutorial',
+      ]) {
+        const res = await request(app)
+          .get(`/groups/${rscGeneralId}/resources?${badQuery}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(400);
+        assertErrorString(res);
+      }
+    });
+
+    it('404 Not Found for non-existent group and 403 Forbidden for non-members', async () => {
+      await request(app)
+        .get('/groups/99999999/resources')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(404);
+
+      await request(app)
+        .get(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${tetouanToken}`)
+        .expect(403);
+
+      await request(app)
+        .get(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudent3Token}`)
+        .expect(403);
+    });
+
+    it('200 OK — returns empty data array for a group with no resources', async () => {
+      const res = await request(app)
+        .get(`/groups/${emptyGroupId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      assert.equal(typeof res.body?.ProfilesLoaded, 'boolean');
+      assert.deepEqual(res.body.data, []);
+    });
+
+    it('200 OK — lists resources newest-first, isolates groups, and filters by type & category', async () => {
+      // 1. Unfiltered list for rscGeneralId (must contain only the 2 general resources, newest first)
+      const allRes = await request(app)
+        .get(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+
+      assert.equal(typeof allRes.body?.ProfilesLoaded, 'boolean');
+      assert.equal(allRes.body.data.length, 2);
+      assert.equal(allRes.body.data[0].type, 'NOTE', 'Newest resource must appear first');
+      assert.equal(allRes.body.data[1].type, 'LINK');
+      assert.ok(
+        allRes.body.data.every((r) => r.groupID === rscGeneralId),
+        'Must not leak resources from rscTeamId'
+      );
+
+      // 2. Filter by type=LINK
+      const linkOnly = await request(app)
+        .get(`/groups/${rscGeneralId}/resources?type=LINK`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+      assert.equal(linkOnly.body.data.length, 1);
+      assert.equal(linkOnly.body.data[0].type, 'LINK');
+
+      // 3. Filter by category=EXERCISE
+      const exerciseOnly = await request(app)
+        .get(`/groups/${rscGeneralId}/resources?category=EXERCISE`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+      assert.equal(exerciseOnly.body.data.length, 1);
+      assert.equal(exerciseOnly.body.data[0].category, 'EXERCISE');
+
+      // 4. Combined filter matching 1 item (?type=LINK&category=TUTORIAL)
+      const comboMatch = await request(app)
+        .get(`/groups/${rscGeneralId}/resources?type=LINK&category=TUTORIAL`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+      assert.equal(comboMatch.body.data.length, 1);
+
+      // 5. Combined filter matching 0 items (?type=NOTE&category=TUTORIAL)
+      const comboEmpty = await request(app)
+        .get(`/groups/${rscGeneralId}/resources?type=NOTE&category=TUTORIAL`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+      assert.deepEqual(comboEmpty.body.data, []);
+    });
+
+    // -----------------------------------------------------------------------
+    // D. Stress & Concurrency Cases
+    // -----------------------------------------------------------------------
+    it('Stress Test — handles 15 simultaneous POST creations and 10 concurrent filtered GETs cleanly', async () => {
+      const tokens = [ownerToken, rabatStudentToken];
+      const categories = ['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER'];
+
+      // 1. Fire 15 concurrent POST requests from multiple group members
+      const postPromises = Array.from({ length: 15 }, (_, idx) => {
+        const isLink = idx % 2 === 0;
+        return request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${tokens[idx % 2]}`)
+          .send({
+            type: isLink ? 'LINK' : 'NOTE',
+            category: categories[idx % categories.length],
+            title: `Concurrent Resource #${idx + 1}`,
+            content: isLink
+              ? `https://example.com/resource/${idx + 1}`
+              : `Concurrent note body #${idx + 1}`,
+          });
+      });
+
+      const postResults = await Promise.all(postPromises);
+      for (const res of postResults) {
+        assert.equal(res.status, 201, `Expected 201 under concurrent load, got ${res.status}`);
+      }
+
+      // 2. Fire 10 concurrent GET requests (unfiltered + filtered) right after burst
+      const getPromises = Array.from({ length: 10 }, (_, idx) => {
+        const query =
+          idx % 3 === 0 ? '' : idx % 3 === 1 ? '?type=LINK' : '?category=DOCUMENTATION';
+        return request(app)
+          .get(`/groups/${rscGeneralId}/resources${query}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`);
+      });
+
+      const getResults = await Promise.all(getPromises);
+      for (const res of getResults) {
+        assert.equal(res.status, 200);
+        assert.ok(Array.isArray(res.body.data));
+      }
+
+      // Verify total persisted count in rscGeneralId: 2 initial + 15 burst = 17
+      const finalCheck = await request(app)
+        .get(`/groups/${rscGeneralId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+      assert.equal(finalCheck.body.data.length, 17);
+    });
+  });
 });

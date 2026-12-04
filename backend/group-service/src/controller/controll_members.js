@@ -5,7 +5,7 @@ import { APP_ERROR_CODE, handleError, fetchProfiles } from '../utils/utils.js'
 export const joinGeneralGroup = async (req, res) => {
 
     const UID = Number(req.user.sub)
-    const GID = req.validated.params.id
+    const GID = req.params.id
 
     try {
         const group = await db.group.findUnique({
@@ -47,7 +47,7 @@ export const joinGeneralGroup = async (req, res) => {
 }
 
 export const getGroupMembers = async (req, res) => {
-    const GID = req.validated.params.id
+    const GID = req.params.id
 
     try {
         const members = await db.member.findMany({
@@ -71,8 +71,8 @@ export const getGroupMembers = async (req, res) => {
 }
 
 export const changeMembersRole = async (req, res) => {
-    const GID = req.validated.params.id
-    const memberID = req.validated.params.memberId
+    const GID = req.params.id
+    const memberID = req.params.memberId
     const role = req.body.role
 
     try {
@@ -123,9 +123,9 @@ export const changeMembersRole = async (req, res) => {
 
 export const deleteMember = async (req, res) => {
     const UID = Number(req.user.sub)
-    const GID = req.validated.params.id
+    const GID = req.params.id
     const caller = req.membership
-    const memberId = req.validated.params.memberId
+    const memberId = req.params.memberId
 
     try {
         const targetMember = await db.member.findFirst({

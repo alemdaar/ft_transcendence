@@ -1,11 +1,10 @@
 import { is, ms } from 'zod/locales'
 import {db} from '../db.js'
 import AppError from '../utils/AppError.js'
-import { uint32 } from 'zod'
 import { APP_ERROR_CODE, handleError, fetchProfiles } from '../utils/utils.js'
 
 export const joinTeamGroup = async (req, res) => {
-	const GID = req.validated.params.id;
+	const GID = req.params.id;
 	const UID = Number(req.user.sub);
 	const UserCampus = req.user.campus;
 
@@ -54,7 +53,7 @@ export const joinTeamGroup = async (req, res) => {
 
 export const getPendingRequest = async (req, res) => {
 	const UID = Number(req.user.sub)
-	const GID = req.validated.params.id
+	const GID = req.params.id
 	const group = req.group
 
 	try {
@@ -82,9 +81,9 @@ export const getPendingRequest = async (req, res) => {
 }
 
 export const approveTeamJoin = async (req, res) => {
-	const GID = req.validated.params.id
+	const GID = req.params.id
 	const UID = Number(req.user.sub)
-	const requestId = req.validated.params.requestId
+	const requestId = req.params.requestId
 
 	try {
 		await db.$transaction(async (tx) => {
@@ -132,9 +131,9 @@ export const approveTeamJoin = async (req, res) => {
 }
 
 export const rejectTeamJoin = async (req, res) => {
-	const GID = req.validated.params.id
+	const GID = req.params.id
 	const UID = Number(req.user.sub)
-	const requestId = req.validated.params.requestId
+	const requestId = req.params.requestId
 	const group = req.group
 
 	if (group.type !== 'team') {

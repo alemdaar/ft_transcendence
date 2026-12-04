@@ -29,6 +29,27 @@ export const uptBodySchema = z.object({
 	{ message: 'At least one field (name or description) is required.' }
 )
 
+export const addRscSchema = z.object({
+	type: z.enum(['LINK', 'NOTE', 'FILE']),
+	category: z.enum(['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER']),
+	title: z.string().trim().min(2).max(120),
+	description: z.string().trim().max(300).nullable().optional(),
+	content: z.string().trim().min(1),
+}).refine(
+  (data) => data.type !== 'LINK' || z.string().url().safeParse(data.content).success,
+  {
+    error: 'Content must be a valid URL when type is LINK',
+    path: ['content'],
+  }
+)
+.refine(
+  (data) => data.type !== 'NOTE' || data.content.length <= 10000,
+  {
+    error: 'Note content cannot exceed 10,000 characters',
+    path: ['content'],
+  }
+);
+
 /**
  * generic fuction
  * Creates a Zod schema for validating positive 32-bit integers.
@@ -64,3 +85,7 @@ export const roleBodySchema = z.object({
 	role: z.enum(['MEMBER', 'ADMIN'])
 })
 
+export const resourceQuerySchema = z.object({
+  type: z.enum(['NOTE', 'LINK', 'FILE']).optional(),
+  category: z.enum(['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER']).optional(),
+})

@@ -36,7 +36,7 @@ export const createGroup = async (req, res)=>{
 }
 
 export const updateGroup = async (req, res) => {
-	const GID = req.validated.params.id
+	const GID = req.params.id
 	if (req.group.type === 'team')
 		return res.status(400).json({error: 'can not update team group.'})
 	try {
@@ -60,7 +60,7 @@ export const updateGroup = async (req, res) => {
 
 export const deleteGroup = async (req, res) => {
 
-	const GID = req.validated.params.id
+	const GID = req.params.id
 	const UID = Number(req.user.sub)
 
 	try {
@@ -155,7 +155,7 @@ const PaginateGroups = async (conditions, page) => {
 export const getGroups = async (req, res) => {
 
 	const UID = Number(req.user.sub)
-	const page = pagination(req.validated.query.page)
+	const page = pagination(req.query.page)
 	if (page.error)
 		return res.status(400).json(page);
 
