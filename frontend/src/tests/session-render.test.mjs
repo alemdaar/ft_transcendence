@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 test('participant and meetup components render API data and fallback users', async () => {
-  const server = await createServer({ server: { middlewareMode: true }, appType: 'custom' });
+  const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   try {
     const { default: Participants } = await server.ssrLoadModule('/components/sessions/SessionParticipants.jsx');
     let html = renderToStaticMarkup(createElement(Participants, { profiles: {

@@ -58,9 +58,20 @@ test("pending code cooldown returns verification state and remaining wait", asyn
   assert.equal((await submitRegistration(input)).retryAfter, 38);
 });
 
-test("existing verified accounts, generic rate limits and network failures remain errors", async () => {
+test("User already exists returns verification state with the entered email", async () => {
+  globalThis.registrationTestRequest = async () => {
+    throw fail(409, "User already exists");
+  };
+  assert.deepEqual(await submitRegistration(input), {
+    email: "student@student.1337.ma",
+    resumed: true,
+    retryAfter: 0,
+  });
+});
+
+test("other conflicts, generic rate limits and network failures remain errors", async () => {
   for (const error of [
-    fail(409, "User already exists"),
+    fail(409, "Another conflict"),
     fail(429, "Too many attempts. Please try again later."),
     fail(500, "Server unavailable"),
     new Error("Cannot connect to the server."),

@@ -18,5 +18,11 @@ export default function useStudySession(id) {
     load();
     return () => controller.abort();
   }, [id, revision]);
-  return { ...state, reload: () => setRevision(value => value + 1) };
+  function updateRequest(update) {
+    setState(previous => previous.data ? {
+      ...previous,
+      data: { ...previous.data, succes: update(previous.data.succes) },
+    } : previous);
+  }
+  return { ...state, updateRequest, reload: () => setRevision(value => value + 1) };
 }

@@ -1,13 +1,4 @@
-import { authorizedFetch } from './authorizedFetch';
-async function readResponse(response) {
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(
-      data?.error || data?.message || "Could not complete the group request.",
-    );
-  }
-  return data;
-}
+import { groupFetch, readGroupResponse as readResponse } from './groupFetch';
 
 export async function getGroups(
   { scope, page = 1, type = "", search = "", sort = "" },
@@ -19,7 +10,7 @@ export async function getGroups(
     if (search.trim()) query.set("search", search.trim());
     if (sort === "oldest") query.set("sort", sort);
   }
-  const response = await authorizedFetch("/groups?" + query, {
+  const response = await groupFetch("/groups?" + query, {
     method: "GET",
     credentials: "include",
     headers: { Accept: "application/json" },
@@ -33,7 +24,7 @@ export async function getGroups(
 }
 
 export async function createGroup(group) {
-  const response = await authorizedFetch("/groups", {
+  const response = await groupFetch("/groups", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -45,7 +36,7 @@ export async function createGroup(group) {
 async function groupRequest(id, method, suffix = "", signal) {
   if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0)
     throw new Error("Invalid group ID.");
-  const response = await authorizedFetch("/groups/" + Number(id) + suffix, {
+  const response = await groupFetch("/groups/" + Number(id) + suffix, {
     method,
     credentials: "include",
     headers: { Accept: "application/json" },

@@ -6,6 +6,8 @@ export async function submitRegistration({ email, password, confirmpassword }) {
     await register({ email: normalizedEmail, password, confirmpassword });
     return { email: normalizedEmail, resumed: false, retryAfter: 60 };
   } catch (error) {
+    const existing =
+      error.status === 409 && error.message === "User already exists";
     const pending =
       error.status === 409 &&
       error.message ===
@@ -13,7 +15,7 @@ export async function submitRegistration({ email, password, confirmpassword }) {
     const cooldown =
       error.status === 429 &&
       error.message === "Please wait before requesting another code.";
-    if (!pending && !cooldown) throw error;
+    if (!existing && !pending && !cooldown) throw error;
     return {
       email: normalizedEmail,
       resumed: true,

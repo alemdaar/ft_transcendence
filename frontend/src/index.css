@@ -1,4 +1,32 @@
 @import "tailwindcss";
+
+@keyframes otp-caret-blink {
+  0%, 49%, 100% { opacity: 1; }
+  50%, 99% { opacity: 0; }
+}
+
+.otp-caret {
+  animation: otp-caret-blink 1s step-end infinite;
+}
+
+.verification-page {
+  background-image: radial-gradient(var(--line) 0.75px, transparent 0.75px);
+  background-size: 20px 20px;
+}
+
+.dark .verification-card {
+  --bg: #1b1d1e;
+  --surface: #222325;
+  --line: #3b3e40;
+  --soft: #323438;
+  --fg: #f0f1f2;
+  --muted: #a0a2a5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .otp-caret { animation: none; }
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 @theme {
   --color-brand-50: #eefdf3;

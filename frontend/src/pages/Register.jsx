@@ -25,8 +25,10 @@ export default function Register() {
           </p>
         </div>
 
+        <div className="mb-5">
+          <Intra42Button dividerPosition="after" />
+        </div>
         <RegisterForm />
-        <Intra42Button />
 
         <p className="mt-6 text-center text-sm text-muted ">
           Already have an account?{" "}

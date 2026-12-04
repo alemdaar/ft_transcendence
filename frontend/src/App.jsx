@@ -1,6 +1,6 @@
 import StudySession from "./pages/StudySession";
 import GroupDetails from "./pages/GroupDetails";
-import { useState } from "react";
+import useTheme from "./hooks/useTheme";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Moon, Sun } from "lucide-react";
 import Layout from "./components/layout/Layout.jsx";
@@ -12,7 +12,7 @@ import Groups from "./pages/Groups.jsx";
 import StudyRequests from "./pages/StudyRequests.jsx";
 
 export default function App() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useTheme();
   const themeButton = (
     <button
       type="button"

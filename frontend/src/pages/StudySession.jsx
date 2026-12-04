@@ -7,10 +7,15 @@ import SessionRequestInfo from "../components/sessions/SessionRequestInfo";
 import SessionParticipants from "../components/sessions/SessionParticipants";
 import SessionMeetup from "../components/sessions/SessionMeetup";
 import Button from "../components/ui/Button";
+import SessionActions from '../components/sessions/SessionActions';
+import SessionMessages from '../components/sessions/SessionMessages';
+import useStudyUserId from '../hooks/useStudyUserId';
+import { sessionPermissions } from '../utils/sessionPermissions';
 
 export default function StudySession() {
   const { id } = useParams();
-  const { data, loading, error, reload } = useStudySession(id);
+  const { data, loading, error, reload, updateRequest } = useStudySession(id);
+  const userId = useStudyUserId();
   return (
     <div className="space-y-7">
       <StudyDemoControls />
@@ -46,6 +51,8 @@ export default function StudySession() {
           {data.succes.mode === "insite" && data.succes.meetup && (
             <SessionMeetup meetup={data.succes.meetup} />
           )}
+          <SessionActions key={'actions-' + id} request={data.succes} userId={userId} onUpdated={updateRequest} />
+          {sessionPermissions(data.succes, userId).canChat && <SessionMessages key={'messages-' + id} request={data.succes} profiles={data.profiles} userId={userId} />}
         </>
       )}
     </div>

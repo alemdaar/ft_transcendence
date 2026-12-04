@@ -1,13 +1,10 @@
 import { ArrowUpRight } from "lucide-react";
+import SignInMethodDivider from './SignInMethodDivider';
 
-export default function Intra42Button() {
+export default function Intra42Button({ dividerPosition = 'before' }) {
   return (
     <div className="mt-6 space-y-4">
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-line" />
-        or
-        <span className="h-px flex-1 bg-line" />
-      </div>
+      {dividerPosition === 'before' && <SignInMethodDivider />}
       <a
         href="/auth/42"
         onClick={() => sessionStorage.setItem("studypeer-login-method", "42")}
@@ -15,6 +12,7 @@ export default function Intra42Button() {
       >
         Continue with 42 <ArrowUpRight size={16} />
       </a>
+      {dividerPosition === 'after' && <SignInMethodDivider />}
     </div>
   );
 }

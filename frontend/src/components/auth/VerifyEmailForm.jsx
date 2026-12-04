@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
+import VerificationCodeInput from "./VerificationCodeInput";
 import { verifyEmail, resendCode } from "../../services/auth";
 
 export default function VerifyEmailForm({
@@ -66,8 +67,17 @@ export default function VerifyEmailForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <Input
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {error && (
+        <p
+          id="verification-error"
+          role="alert"
+          className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger"
+        >
+          {error}
+        </p>
+      )}
+      {!initialEmail && <Input
         label="Email address"
         id="verification-email"
         type="email"
@@ -78,19 +88,11 @@ export default function VerifyEmailForm({
           setEmail(event.target.value);
           setVerified(false);
         }}
-      />
+      />}
       {verified && (
         <Link className="btn-secondary w-full" to="/login">
           Continue to sign in
         </Link>
-      )}
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger   "
-        >
-          {error}
-        </p>
       )}
 
       {success && (
@@ -102,31 +104,15 @@ export default function VerifyEmailForm({
         </p>
       )}
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="verification-code"
-          className="block text-sm font-medium text-fg "
-        >
-          Verification code
-        </label>
+      <VerificationCodeInput
+        value={code}
+        onChange={value => { setcode(value); seterror(""); }}
+        disabled={loading}
+        invalid={Boolean(error)}
+      />
 
-        <input
-          id="verification-code"
-          type="text"
-          placeholder="Enter your code"
-          value={code}
-          onChange={(e) => setcode(e.target.value)}
-          inputMode="numeric"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          autoComplete="one-time-code"
-          required
-          className="input text-center font-semibold tracking-widest placeholder:font-normal placeholder:tracking-normal"
-        />
-      </div>
-
-      <Button type="submit" disabled={loading} className="w-full">
-        {loading ? "Verifying..." : "Verify email"}
+      <Button type="submit" disabled={loading || code.length !== 6 || verified} className="w-full disabled:bg-soft disabled:text-muted disabled:opacity-100">
+        {loading ? "Verifying..." : "Verify"}
       </Button>
 
       <p className="text-xs text-muted ">
@@ -141,15 +127,6 @@ export default function VerifyEmailForm({
         </button>
       </p>
 
-      <p className="text-center text-sm text-muted ">
-        Wrong email?{" "}
-        <Link
-          to="/register"
-          className="cursor-pointer font-semibold text-highlight hover:text-highlight-hover hover:underline  "
-        >
-          Register again
-        </Link>
-      </p>
     </form>
   );
 }

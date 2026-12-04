@@ -15,3 +15,14 @@ export function saveStudyTestToken(value) {
 export function clearStudyTestToken() {
   sessionStorage.removeItem(storageKey);
 }
+
+export function getStudyTestUserId() {
+  try {
+    const payload = getStudyTestToken().split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '=')));
+    const id = Number(claims.id ?? claims.sub);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}

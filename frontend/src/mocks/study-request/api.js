@@ -1,11 +1,13 @@
 import { studyProfiles } from './data.js';
 import { readStudyData, saveStudyData, studyUserId } from './store.js';
+import { mockSessionAction } from './sessions.js';
 
 const respond = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (message, status = 400) => respond({ error: message }, status);
 
 export async function mockStudyFetch(path, options = {}) {
   options.signal?.throwIfAborted();
+  if (path.startsWith('/sessions/')) return mockSessionAction(path, options);
   const method = options.method || 'GET';
   const requests = readStudyData();
   const user = studyUserId();

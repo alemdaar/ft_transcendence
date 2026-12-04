@@ -9,4 +9,13 @@ export function readStudyData() {
 }
 export function saveStudyData(data) { localStorage.setItem(key, JSON.stringify(data)); }
 export function studyUserId() { return sessionStorage.getItem('study-demo-user') === '2' ? 2 : 1; }
-export function resetStudyData() { localStorage.removeItem(key); }
+const messagesKey = 'study-request-demo-messages-v1';
+export function readStudyMessages() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(messagesKey));
+    if (Array.isArray(saved)) return saved;
+  } catch { return []; }
+  return [];
+}
+export function saveStudyMessages(messages) { localStorage.setItem(messagesKey, JSON.stringify(messages)); }
+export function resetStudyData() { localStorage.removeItem(key); localStorage.removeItem(messagesKey); }

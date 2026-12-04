@@ -25,8 +25,10 @@ export default function Login() {
           </p>
         </div>
 
+        <div className="mb-5">
+          <Intra42Button dividerPosition="after" />
+        </div>
         <LoginForm />
-        <Intra42Button />
 
         <p className="mt-6 text-center text-sm text-muted ">
           Don't have an account?{" "}

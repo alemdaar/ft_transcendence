@@ -1,5 +1,4 @@
 import { submitRegistration } from "../../services/registration";
-import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import hideIcon from "../../assets/hide.svg";
@@ -56,9 +55,10 @@ export default function RegisterForm() {
     }
   };
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4" aria-describedby={error ? 'register-error' : undefined}>
       {error && (
         <p
+          id="register-error"
           role="alert"
           className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger   "
         >
@@ -76,11 +76,12 @@ export default function RegisterForm() {
 
         <Input
           id="register-email"
+          name="email"
           type="email"
           placeholder="Enter your email address"
           value={email}
           onChange={handleEmail}
-          autoComplete="email"
+          autoComplete="username"
           required
           className="w-full"
         />
@@ -96,16 +97,21 @@ export default function RegisterForm() {
         <div className="relative">
           <Input
             id="register-password"
+            name="password"
             type={showpassword ? "text" : "password"}
             placeholder="At least 8 characters"
             value={password}
             onChange={handlePassword}
             autoComplete="new-password"
+            minLength={8}
             required
-            className="w-full"
+            className="w-full pr-12"
           />
           <button
             type="button"
+            aria-label={showpassword ? "Hide password" : "Show password"}
+            aria-controls="register-password"
+            aria-pressed={showpassword}
             onClick={() => setshowpassword(!showpassword)}
             className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
           >
@@ -128,16 +134,21 @@ export default function RegisterForm() {
         <div className="relative">
           <Input
             id="register-confirm-password"
+            name="confirmpassword"
             type={showConfirmpassword ? "text" : "password"}
             placeholder="Re-enter your password"
             value={confirmpassword}
             onChange={handleConfirmPassword}
             autoComplete="new-password"
+            minLength={8}
             required
-            className="w-full"
+            className="w-full pr-12"
           />
           <button
             type="button"
+            aria-label={showConfirmpassword ? "Hide confirm password" : "Show confirm password"}
+            aria-controls="register-confirm-password"
+            aria-pressed={showConfirmpassword}
             onClick={() => setshowConfirmpassword(!showConfirmpassword)}
             className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
           >
@@ -153,20 +164,6 @@ export default function RegisterForm() {
       <Button type="submit" disabled={loading} className="w-full">
         {loading ? "Creating account..." : "Create account"}
       </Button>
-      <p className="text-center text-sm text-muted">
-        Already registered but not verified?{" "}
-        <Link
-          to="/verify-email"
-          state={{
-            email: email.trim().toLowerCase(),
-            resumed: true,
-            retryAfter: 0,
-          }}
-          className="font-semibold text-highlight hover:underline"
-        >
-          Verify email
-        </Link>
-      </p>
     </form>
   );
 }

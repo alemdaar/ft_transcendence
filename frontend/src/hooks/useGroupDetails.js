@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getMemberGroup } from "../services/groups";
 
 export default function useGroupDetails(id) {
@@ -20,5 +20,11 @@ export default function useGroupDetails(id) {
     load();
     return () => controller.abort();
   }, [id, revision]);
-  return { ...state, retry: () => setRevision((value) => value + 1) };
+  const updateMemberCount = useCallback(count => {
+    setState(previous => {
+      if (!previous.group || previous.group._count?.members === count) return previous;
+      return { ...previous, group: { ...previous.group, _count: { ...previous.group._count, members: count } } };
+    });
+  }, []);
+  return { ...state, updateMemberCount, retry: () => setRevision((value) => value + 1) };
 }
