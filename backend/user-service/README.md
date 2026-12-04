@@ -37,7 +37,7 @@ Requests with bodies use `Content-Type: application/json`. Existing registration
 | POST | `/users/batch` | Session or user Bearer JWT; `{ "ids": [12, 25, 38] }` (positive 32-bit integer IDs) |
 | PATCH | `/auth/me` | Session; one or more of `{displayname, location, avatarUrl}` |
 | POST | `/auth/logout` | Session; destroys current session |
-| POST | `/auth/token` | Session; returns a JWT valid for 900 seconds |
+| POST | `/auth/token` | Session; returns a JWT valid for 120 seconds |
 | POST | `/auth/change-password` | Session; `{currentPassword, password, confirmpassword}` |
 | POST | `/auth/forgot-password` | `{email}`; generic response for unknown accounts |
 | POST | `/auth/reset-password` | `{token, password, confirmpassword}` |

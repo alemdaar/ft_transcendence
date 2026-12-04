@@ -7,7 +7,7 @@ if (JWT_SECRET.length < 32) throw new Error("JWT_SECRET must be at least 32 char
 export function generateAccessToken(userId: number, authVersion: number, campus: string): string {
     return jwt.sign({ version: authVersion, campus }, JWT_SECRET, {
         algorithm: "HS256", subject: String(userId), issuer: "user-service",
-        audience: "ft-transcendence-services", expiresIn: "15m"
+        audience: "ft-transcendence-services", expiresIn: "2m"
     });
 }
 

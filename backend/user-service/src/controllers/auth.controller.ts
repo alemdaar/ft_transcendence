@@ -106,5 +106,5 @@ export async function logout(req: Request, res: Response) {
 
 export function issueAccessToken(_req: Request, res: Response) {
     const user = res.locals.user as User;
-    return res.status(200).json({ accessToken: generateAccessToken(user.id, user.authVersion, user.campus), tokenType: "Bearer", expiresIn: 900 });
+    return res.status(200).json({ accessToken: generateAccessToken(user.id, user.authVersion, user.campus), tokenType: "Bearer", expiresIn: 120 });
 }
