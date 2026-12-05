@@ -90,7 +90,7 @@ export const CancelUnclaim = async (req, res) => {
 	const {id} = req.params, {sub} = req.user
 	try {
 		const findPost = await IfindPost(id)
-		if (!findPost)	
+		if (!findPost)
 			return res.status(404).json({error: 'NOT_FOUND'})
 		if (!['pending', 'claimed'].includes(findPost.status))
 			return res.status(409).json({error: 'NOT_CLAIMED'})
@@ -113,7 +113,7 @@ export const CancelUnclaim = async (req, res) => {
 					helper_id: null,
 				}
 			});
-			
+
 			await tx.sessionMeetup.deleteMany({
 				where: {
 					request_id: id
@@ -272,8 +272,8 @@ export const arrived = async (req, res) => {
             res.status(404).json({error: "NOT_FOUND"})
 		if (!findPost.meetup)
 			return res.status(400).json({error: 'ACTION_FAILED'})
-		if (findPost.asker_id !== sub && findPost.helper_id !== sub 
-			|| (sub === findPost.asker_id && !findPost.meetup.asker_on_way) 
+		if (findPost.asker_id !== sub && findPost.helper_id !== sub
+			|| (sub === findPost.asker_id && !findPost.meetup.asker_on_way)
 			|| (sub === findPost.helper_id && !findPost.meetup.helper_on_way))
 			return res.status(403).json({error: 'CANNOT_ACCES'})
 		if (findPost.status !== 'claimed' || findPost.mode !== 'insite')

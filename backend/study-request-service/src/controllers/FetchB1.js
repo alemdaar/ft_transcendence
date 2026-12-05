@@ -18,7 +18,7 @@ export const fetchedData = async (req, askerId, helperId) => {
     const token = req.headers.authorization;
     let fetchDb = []
     try {
-        
+
         const response = await fetch('http://localhost:3001/users/batch', {
         method: "POST",
         headers: {
@@ -51,4 +51,3 @@ return {profiles:
     helper: helperOne || UserFallBack
 }};
 }
-
