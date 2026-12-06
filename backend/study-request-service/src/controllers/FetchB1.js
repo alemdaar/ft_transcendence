@@ -33,7 +33,7 @@ export const fetchedData = async (req, askerId, helperId) => {
             throw new Error('bad response from b1')
         fetchDb = await response.json();
     } catch (error){
-        console.error("B1 user fetch failed, falling back to Unknown user:", error.message);
+        console.error("B1 user fetch failed, falling back to Unknown user:", error);
     }
 
     const UserFallBack = {
