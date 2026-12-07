@@ -21,9 +21,12 @@ authRouter.patch("/me", requireSession, editProfile);
 authRouter.post("/me/avatar", requireSession, avatarUpload, uploadAvatar);
 authRouter.post("/logout", requireSession, logout);
 authRouter.post("/token", requireSession, issueAccessToken);
+//inside
 authRouter.post("/change-password", sensitiveRateLimit, requireSession, changePassword);
+//outside
 authRouter.post("/forgot-password", passwordResetRateLimit, accountRateLimit("forgot", 3, 15), forgotPassword);
 authRouter.post("/reset-password", passwordResetRateLimit, resetPassword);
+
 authRouter.delete("/me", sensitiveRateLimit, requireSession, deleteAccount);
 authRouter.get("/42", oauthRateLimit, authorize42);
 authRouter.get("/42/callback", oauthRateLimit, callback42);
