@@ -254,10 +254,8 @@ test("PostgreSQL authentication integration", async t => {
         );
 
         assert.equal(imageResponse.status, 200);
-        assert.match(
-            imageResponse.headers.get("content-type"),
-            /image\/webp/
-        );
+        const contentType = imageResponse.headers.get("content-type");
+        assert.ok(contentType?.includes("image/webp"));
         // Remove test image from local storage.
         const { unlink } = require("node:fs/promises");
         const path = require("node:path");
@@ -574,7 +572,14 @@ test("PostgreSQL authentication integration", async t => {
             userId: user.id, authVersion: 0, campus: "Khouribga"
         });
         assert.equal((await request("/auth/me", { headers: bearer(token) })).status, 200);
+        assert.equal((await request("/auth/me", { headers: { Authorization: `bEaReR ${token}` } })).status, 200);
         assert.equal((await request("/auth/me", { headers: bearer("invalid") })).status, 401);
+        const malformed = await request("/auth/me", {
+            cookie: login.cookie,
+            headers: { Authorization: `Bearer  ${token}` }
+        });
+        assert.equal(malformed.status, 401);
+        assert.equal(malformed.data.code, "TOKEN_INVALID");
         assert.equal((await request("/auth/token", { method: "POST", headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", body: { displayname: "Changed" }, headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { points: 100 } })).status, 400);

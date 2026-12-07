@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { readBearerToken } from "../lib/validation";
 import { findUserById } from "../services/auth.service";
 import { verifyAccessTokenClaims } from "../services/jwt.service";
 
@@ -12,16 +13,10 @@ function authenticate(allowBearer: boolean) {
         const usingBearer = allowBearer && authorization !== undefined;
 
         if (usingBearer) {
-            const parts = authorization.split(" ");
-            if (
-                parts.length !== 2 ||
-                parts[0]?.toLowerCase() !== "bearer" ||
-                !parts[1] ||
-                /\s/.test(parts[1])
-            ) {
+            const token = readBearerToken(authorization);
+            if (token === undefined) {
                 return res.status(401).json({error: "Invalid access token", code: "TOKEN_INVALID"});
             }
-            const token = parts[1];
             try {
                 ({ userId, authVersion } = verifyAccessTokenClaims(token));
             } catch (error) {
