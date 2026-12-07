@@ -70,7 +70,7 @@ Profile edits accept display names of 1–80 characters, locations up to 80 char
 
 A local account needs its current password for deletion. An OAuth-only account needs a 42 sign-in within the last ten minutes and `{confirmation: "DELETE"}`. OAuth-only users can establish a local password using the email reset flow. The service deletes its own account data; other services must handle their own related data when those integrations are implemented.
 
-Reset emails currently contain a token to submit to `/auth/reset-password`. Tokens expire after 15 minutes and are stored only as SHA-256 hashes. A frontend reset form can accept this token; the frontend account-management screens are not part of this backend change.
+Password reset emails contain a clickable link to the frontend's `/reset-password` page. The frontend extracts the token from the URL and submits it with the new password to `POST /auth/reset-password`. Tokens expire after 15 minutes and are stored only as SHA-256 hashes.
 
 ## Authentication behavior
 
