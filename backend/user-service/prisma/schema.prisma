@@ -44,6 +44,7 @@ model PendingRegistration {
   expiresAt    DateTime
   codeSentAt   DateTime @default(now())
   createdAt    DateTime @default(now())
+  emailVerifiedAt DateTime?
 }
 
 model PasswordReset {

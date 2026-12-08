@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { ASCII_DIGITS, containsOnlyCharacters, LOWERCASE_HEX_DIGITS } from "../lib/validation";
 
-export const studentEmailSchema = z.string().trim().toLowerCase().pipe(
-    z.email().max(254).endsWith("@student.1337.ma")
+export const emailAddressSchema = z.string().trim().toLowerCase().pipe(
+    z.email().max(254)
 );
 const passwordSchema = z.string().min(8).max(128);
 const verificationCodeSchema = z.string().length(6)
@@ -23,10 +23,10 @@ const httpsAvatarUrlSchema = z.string().trim()
             })
     );
 
-export const emailSchema = z.object({ email: studentEmailSchema });
+export const emailSchema = z.object({ email: emailAddressSchema });
 
 export const registerSchema = z.object({
-    email: studentEmailSchema,
+    email: emailAddressSchema,
     password: passwordSchema,
     confirmpassword: z.string().max(128)
 }).refine(data => data.password === data.confirmpassword, {
@@ -34,12 +34,12 @@ export const registerSchema = z.object({
 });
 
 export const verifyEmailSchema = z.object({
-    email: studentEmailSchema,
+    email: emailAddressSchema,
     code: verificationCodeSchema
 });
 
 export const loginSchema = z.object({
-    email: studentEmailSchema,
+    email: emailAddressSchema,
     password: z.string().min(1).max(128)
 });
 

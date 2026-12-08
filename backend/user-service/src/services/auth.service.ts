@@ -28,7 +28,10 @@ export async function deliverRegistrationCode(email: string, passwordHash?: stri
             return;
         }
         const pending = await tx.pendingRegistration.findUnique({ where: { email } });
-        if (!pending && !passwordHash) return;
+        if (pending?.emailVerifiedAt && !passwordHash) // Ignore resend requests if the email is already verified.
+            return;
+        if (!pending && !passwordHash) // Ignore resend requests if no pending registration exists.
+            return;
         if (pending) {
             checkCooldown(pending);
             // Preserve the password associated with an active registration's code.
@@ -40,7 +43,10 @@ export async function deliverRegistrationCode(email: string, passwordHash?: stri
         const codeSentAt = new Date();
         const data = {
             passwordHash: passwordHash ?? pending!.passwordHash,
-            code, codeSentAt, expiresAt: new Date(codeSentAt.getTime() + 300000)
+            code,
+            codeSentAt,
+            expiresAt: new Date(codeSentAt.getTime() + 300000),
+            emailVerifiedAt: null
         };
         await tx.pendingRegistration.upsert({ where: { email }, create: { email, ...data }, update: data });
         await sendVerificationEmail(email, code);
@@ -60,17 +66,81 @@ function profileData(profile: FortyTwoUser) {
     };
 }
 
-export async function completeRegistration(pending: PendingRegistration, profile: FortyTwoUser) {
-    return withAccountLock(pending.email, async tx => {
-        // Recheck the exact code and password AFTER the external profile lookup.
-        const consumed = await tx.pendingRegistration.deleteMany({ where: {
-            id: pending.id, email: pending.email, code: pending.code,
-            passwordHash: pending.passwordHash, expiresAt: { equals: pending.expiresAt, gt: new Date() }
-        } });
-        if (consumed.count !== 1) throw new HttpError(400, "Verification code changed or expired. Please try again.");
-        return tx.user.create({ data: {
-            email: pending.email, passwordHash: pending.passwordHash, ...profileData(profile)
-        } });
+export async function verifyRegistrationEmail(email: string, code: string) {
+    return withAccountLock(email, async tx => {
+        const pending = await tx.pendingRegistration.findUnique({
+            where: { email }
+        });
+
+        if (!pending)
+            throw new HttpError(404, "Pending registration not found");
+
+        if (pending.emailVerifiedAt)
+            throw new HttpError(400, "Email already verified");
+
+        const now = new Date();
+
+        if (pending.expiresAt <= now)
+            throw new HttpError(400, "Verification code expired");
+
+        if (pending.code !== code)
+            throw new HttpError(400, "Invalid verification code");
+
+        return tx.pendingRegistration.update({
+            where: { id: pending.id },
+            data: {
+                emailVerifiedAt: now,
+                expiresAt: new Date(now.getTime() + 600000)
+            }
+        });
+    });
+}
+
+export async function completeRegistration(
+    registration: {
+        id: number;
+        email: string;
+        verifiedAt: number;
+    },
+    profile: FortyTwoUser
+) {
+    return withAccountLock(registration.email, async tx => {
+        const pending = await tx.pendingRegistration.findUnique({
+            where: { id: registration.id }
+        });
+
+        if (
+            !pending ||
+            pending.email !== registration.email ||
+            pending.emailVerifiedAt?.getTime() !== registration.verifiedAt ||
+            pending.expiresAt <= new Date()
+        )
+            throw new HttpError(400, "Invalid or expired registration");
+
+        const existingUser = await tx.user.findFirst({
+            where: {
+                OR: [
+                    { email: pending.email },
+                    { intraId: profile.id },
+                    { username: profile.login }
+                ]
+            }
+        });
+
+        if (existingUser)
+            throw new HttpError(409, "Account already exists");
+
+        await tx.pendingRegistration.delete({
+            where: { id: pending.id }
+        });
+
+        return tx.user.create({
+            data: {
+                email: pending.email,
+                passwordHash: pending.passwordHash,
+                ...profileData(profile)
+            }
+        });
     });
 }
 

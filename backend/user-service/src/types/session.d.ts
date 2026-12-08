@@ -9,5 +9,11 @@ declare module "express-session" {
 
         oauthState?: string;
         oauthStateExpiresAt?: number;
+
+        oauthRegistration?: {
+            id: number;
+            email: string;
+            verifiedAt: number;
+        };
     }
 }

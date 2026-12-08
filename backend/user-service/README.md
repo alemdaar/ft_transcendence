@@ -98,16 +98,22 @@ JSON requests use `Content-Type: application/json` with a maximum body size of 1
 
 ### Registration
 
-- Only `@student.1337.ma` email addresses are accepted.
+- Any valid email address is accepted.
 - Emails are trimmed and lowercased.
 - Passwords must contain 8–128 characters.
 - Password confirmation must match.
 - `/auth/register` returns `201` and sends a six-digit verification code.
-- Codes expire after 5 minutes.
+- Verification codes expire after 5 minutes.
 - Registration and resend share a 60-second cooldown.
 - An active pending registration cannot be overwritten.
-- `/auth/verify-email` creates the account, retrieves the 42 profile and returns `201`.
-- Verification does not automatically log the user in.
+- `/auth/verify-email` verifies email ownership and returns `200` with an `authorizationUrl`.
+- The frontend must redirect the user to this URL to authenticate through 42 OAuth.
+- The user has 10 minutes after email verification to complete 42 authentication.
+- The backend retrieves the authenticated 42 profile using `/v2/me` and checks 1337 student eligibility.
+- The account is created only after successful email and 42 verification.
+- The verified personal email is stored alongside the user's 42 identity.
+- Successful registration automatically creates an authenticated session and redirects to the frontend.
+- Users can subsequently log in using either their verified email and password or 42 OAuth.
 
 ### Login and Logout
 
@@ -236,6 +242,9 @@ http://localhost:5173/auth/42/callback
 The registered 42 redirect URI must match `FORTYTWO_REDIRECT_URI`.
 
 After successful authentication, the backend redirects to `FRONTEND_URL`.
+
+Existing accounts are identified by their unique Intra ID,
+regardless of their registered email address.
 
 ### Batch User Lookup (B2/B3)
 

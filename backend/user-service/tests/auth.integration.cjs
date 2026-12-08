@@ -110,10 +110,43 @@ test("PostgreSQL authentication integration", async t => {
     const registration = login => ({ email: email(login), password, confirmpassword: password });
     const lastMail = (kind, address) => emails.findLast(m => m.kind === kind && m.email === address).value;
     async function create(login) {
-        assert.equal((await request("/auth/register", { body: registration(login) })).status, 201);
-        const result = await request("/auth/verify-email", { body: { email: email(login), code: lastMail("verify", email(login)) } });
-        assert.equal(result.status, 201, JSON.stringify(result.data));
-        return result.data.user;
+        assert.equal((await request("/auth/register", {
+            body: registration(login)
+        })).status, 201);
+
+        const result = await request("/auth/verify-email", {
+            body: {
+                email: email(login),
+                code: lastMail("verify", email(login))
+            }
+        });
+
+        assert.equal(result.status, 200);
+        assert.ok(result.cookie);
+
+        const state = new URL(result.data.authorizationUrl)
+            .searchParams.get("state");
+
+        const previousProfile = oauthProfile;
+        oauthProfile = profile(login);
+
+        try {
+            const callback = await request(
+                `/auth/42/callback?code=test&state=${state}`,
+                { cookie: result.cookie }
+            );
+
+            assert.equal(callback.status, 302);
+
+            const me = await request("/auth/me", {
+                cookie: callback.cookie
+            });
+
+            assert.equal(me.status, 200);
+            return me.data.user;
+        } finally {
+            oauthProfile = previousProfile;
+        }
     }
     async function loginAs(login, currentPassword = password) {
         const result = await request("/auth/login", { body: { email: email(login), password: currentPassword } });
@@ -167,7 +200,7 @@ test("PostgreSQL authentication integration", async t => {
         const cookie = await loginAs("batchone");
         const token = await accessToken(cookie);
         const headers = bearer(token);
-        
+
         const invalidBodies = [
             {},
             { ids: "1" },
@@ -178,26 +211,26 @@ test("PostgreSQL authentication integration", async t => {
             { ids: [2147483648] },
             { ids: [], unexpected: true }
         ];
-    
+
         for (const body of invalidBodies) {
             const response = await request("/users/batch", { headers, body });
             assert.equal(response.status, 400, JSON.stringify(body).slice(0, 100));
         }
-    
+
         const empty = await request("/users/batch", {
             headers, body: { ids: [] }
         });
-    
+
         assert.equal(empty.status, 200);
         assert.deepEqual(empty.data, []);
-    
+
         const largeBatch = await request("/users/batch", {
             headers,
             body: {
                 ids: Array.from({ length: 101 }, (_, i) => i + 1)
             }
         });
-    
+
         assert.equal(largeBatch.status, 200);
         assert.ok(Array.isArray(largeBatch.data));
     });
@@ -497,51 +530,225 @@ test("PostgreSQL authentication integration", async t => {
         assert.equal(emails.length, unknownBefore);
     });
 
-    await t.test("simultaneous verification creates exactly one user", async () => {
+    await t.test("simultaneous verification allows only one successful verification", async () => {
         const address = email("concurrentstudent");
-        await request("/auth/register", { body: registration("concurrentstudent") });
+
+        await request("/auth/register", {
+            body: registration("concurrentstudent")
+        });
+
         const code = lastMail("verify", address);
-        const results = await Promise.all([1, 2].map(() => request("/auth/verify-email", { body: { email: address, code } })));
-        assert.equal(results.filter(r => r.status === 201).length, 1);
-        assert.ok(results.every(r => [201, 400, 404].includes(r.status)));
-        assert.equal(await prisma.user.count({ where: { email: address } }), 1);
-        assert.equal(await prisma.pendingRegistration.count({ where: { email: address } }), 0);
-        assert.equal("passwordHash" in results.find(r => r.status === 201).data.user, false);
+
+        const results = await Promise.all(
+            [1, 2].map(() => request("/auth/verify-email", {
+                body: { email: address, code }
+            }))
+        );
+
+        assert.equal(results.filter(r => r.status === 200).length, 1);
+        assert.equal(results.filter(r => r.status === 400).length, 1);
+
+        assert.equal(await prisma.user.count({
+            where: { email: address }
+        }), 0);
+
+        const pending = await prisma.pendingRegistration.findUnique({
+            where: { email: address }
+        });
+
+        assert.ok(pending.emailVerifiedAt);
     });
 
-    await t.test("resend during 42 lookup invalidates the old verification snapshot", async () => {
-        const address = email("stalestudent");
-        await request("/auth/register", { body: registration("stalestudent") });
-        const oldCode = lastMail("verify", address);
-        await prisma.pendingRegistration.update({ where: { email: address }, data: { codeSentAt: new Date(Date.now() - 60001) } });
-        let release, started;
-        const gate = new Promise(resolve => { release = resolve; });
-        const entered = new Promise(resolve => { started = resolve; });
-        lookupHook = async login => { if (login === "stalestudent") { started(); await gate; } };
-        const verification = request("/auth/verify-email", { body: { email: address, code: oldCode } });
-        await entered;
+    await t.test("resend does not invalidate a verified registration", async () => {
+        const address = "personal@example.com";
+
+        assert.equal((await request("/auth/register", {
+            body: {
+                ...registration("stalestudent"),
+                email: address
+            }
+        })).status, 201);
+
+        const verification = await request("/auth/verify-email", {
+            body: {
+                email: address,
+                code: lastMail("verify", address)
+            }
+        });
+
+        assert.equal(verification.status, 200);
+
+        const before = await prisma.pendingRegistration.findUnique({
+            where: { email: address }
+        });
+
+        assert.equal((await request("/auth/resend-code", {
+            body: { email: address }
+        })).status, 200);
+
+        const after = await prisma.pendingRegistration.findUnique({
+            where: { email: address }
+        });
+
+        assert.deepEqual(after, before);
+
+        const state = new URL(verification.data.authorizationUrl)
+            .searchParams.get("state");
+
+        assert.equal(await prisma.user.count({
+            where: { email: address }
+        }), 0);
+
+        // Correct state but no session
+        assert.equal((await request(
+            `/auth/42/callback?code=test&state=${state}`
+        )).status, 400);
+
+        // Correct session but invalid state
+        assert.equal((await request(
+            "/auth/42/callback?code=test&state=invalid",
+            { cookie: verification.cookie }
+        )).status, 400);
+        const previousProfile = oauthProfile;
+        oauthProfile = profile("stalestudent");
+
         try {
-            assert.equal((await request("/auth/resend-code", { body: { email: address } })).status, 200);
-        } finally { lookupHook = undefined; release(); }
-        assert.equal((await verification).status, 400);
-        assert.equal(await prisma.user.count({ where: { email: address } }), 0);
-        assert.equal((await request("/auth/verify-email", { body: { email: address, code: lastMail("verify", address) } })).status, 201);
+            const callback = await request(
+                `/auth/42/callback?code=test&state=${state}`,
+                { cookie: verification.cookie }
+            );
+
+            assert.equal(callback.status, 302);
+
+            const user = await prisma.user.findUnique({
+                where: { email: address }
+            });
+
+            assert.equal(user.username, "stalestudent");
+
+            assert.equal(await prisma.pendingRegistration.count({
+                where: { email: address }
+            }), 0);
+            // Login using personal email and password
+            const passwordLogin = await request("/auth/login", {
+                body: {
+                    email: address,
+                    password
+                }
+            });
+
+            assert.equal(passwordLogin.status, 200);
+            assert.equal(passwordLogin.data.user.id, user.id);
+
+            // Login using 42 OAuth
+            const start = await request("/auth/42");
+
+            const loginState = new URL(start.headers.get("location"))
+                .searchParams.get("state");
+
+            const oauthLogin = await request(
+                `/auth/42/callback?code=test&state=${loginState}`,
+                { cookie: start.cookie }
+            );
+
+            assert.equal(oauthLogin.status, 302);
+
+            const me = await request("/auth/me", {
+                cookie: oauthLogin.cookie
+            });
+
+            assert.equal(me.status, 200);
+            assert.equal(me.data.user.id, user.id);
+            assert.equal(me.data.user.email, address);
+
+            // Ensure no duplicate account was created
+            assert.equal(await prisma.user.count({
+                where: { intraId: user.intraId }
+            }), 1);
+        } finally {
+            oauthProfile = previousProfile;
+        }
     });
 
-    await t.test("verification rechecks expiry after 42 lookup and identity conflicts roll back", async () => {
-        const address = email("expiredstudent");
-        await request("/auth/register", { body: registration("expiredstudent") });
-        lookupHook = async login => {
-            if (login === "expiredstudent") await prisma.pendingRegistration.update({ where: { email: address }, data: { expiresAt: new Date(Date.now() - 1) } });
-        };
+    await t.test("OAuth registration rejects expired registrations and duplicate identities", async () => {
+        const previousProfile = oauthProfile;
+
         try {
-            assert.equal((await request("/auth/verify-email", { body: { email: address, code: lastMail("verify", address) } })).status, 400);
-        } finally { lookupHook = undefined; }
-        assert.equal(await prisma.user.count({ where: { email: address } }), 0);
-        await request("/auth/register", { body: registration("conflictstudent") });
-        profileIds.set("conflictstudent", profileIds.get("stalestudent"));
-        assert.equal((await request("/auth/verify-email", { body: { email: email("conflictstudent"), code: lastMail("verify", email("conflictstudent")) } })).status, 409);
-        assert.equal(await prisma.pendingRegistration.count({ where: { email: email("conflictstudent") } }), 1);
+            // Test expired registration
+            const address = email("expiredstudent");
+
+            await request("/auth/register", {
+                body: registration("expiredstudent")
+            });
+
+            const verification = await request("/auth/verify-email", {
+                body: {
+                    email: address,
+                    code: lastMail("verify", address)
+                }
+            });
+
+            assert.equal(verification.status, 200);
+
+            await prisma.pendingRegistration.update({
+                where: { email: address },
+                data: { expiresAt: new Date(Date.now() - 1) }
+            });
+
+            const state = new URL(verification.data.authorizationUrl)
+                .searchParams.get("state");
+
+            oauthProfile = profile("expiredstudent");
+
+            const callback = await request(
+                `/auth/42/callback?code=test&state=${state}`,
+                { cookie: verification.cookie }
+            );
+
+            assert.equal(callback.status, 400);
+            assert.equal(await prisma.user.count({
+                where: { email: address }
+            }), 0);
+
+            // Test duplicate 42 identity
+            const conflictEmail = email("conflictstudent");
+
+            await request("/auth/register", {
+                body: registration("conflictstudent")
+            });
+
+            const conflict = await request("/auth/verify-email", {
+                body: {
+                    email: conflictEmail,
+                    code: lastMail("verify", conflictEmail)
+                }
+            });
+
+            assert.equal(conflict.status, 200);
+
+            const conflictState = new URL(conflict.data.authorizationUrl)
+                .searchParams.get("state");
+
+            oauthProfile = profile("stalestudent");
+
+            const conflictCallback = await request(
+                `/auth/42/callback?code=test&state=${conflictState}`,
+                { cookie: conflict.cookie }
+            );
+
+            assert.equal(conflictCallback.status, 409);
+
+            assert.equal(await prisma.user.count({
+                where: { email: conflictEmail }
+            }), 0);
+
+            assert.equal(await prisma.pendingRegistration.count({
+                where: { email: conflictEmail }
+            }), 1);
+
+        } finally {
+            oauthProfile = previousProfile;
+        }
     });
 
     await t.test("SMTP failures roll back initial registration and resends", async () => {
