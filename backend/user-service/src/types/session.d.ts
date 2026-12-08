@@ -8,7 +8,6 @@ declare module "express-session" {
         authMethod?: "password" | "42";
 
         oauthState?: string;
-        oauthStateExpiresAt?: number;
 
         oauthRegistration?: {
             id: number;

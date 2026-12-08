@@ -51,7 +51,6 @@ export async function verifyEmail(req: Request, res: Response) {
     };
 
     req.session.oauthState = state;
-    req.session.oauthStateExpiresAt = pending.expiresAt.getTime();
 
     await saveSession(req);
 
@@ -75,7 +74,6 @@ export async function authorize42(req: Request, res: Response) {
     const state = crypto.randomBytes(32).toString("hex");
     delete req.session.oauthRegistration;
     req.session.oauthState = state;
-    req.session.oauthStateExpiresAt = Date.now() + 600000;
     await saveSession(req);
     const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", state });
     return res.redirect(`https://api.intra.42.fr/oauth/authorize?${params.toString()}`);
@@ -84,15 +82,13 @@ export async function authorize42(req: Request, res: Response) {
 export async function callback42(req: Request, res: Response) {
     const { code, state } = req.query;
     const expectedState = req.session.oauthState;
-    const stateExpiresAt = req.session.oauthStateExpiresAt;
-    if (typeof state !== "string" || !expectedState || !stateExpiresAt || state !== expectedState || Date.now() >= stateExpiresAt) {
-        throw new HttpError(400, "Invalid or expired OAuth state");
+    if (typeof state !== "string" || !expectedState || state !== expectedState) {
+        throw new HttpError(400, "Invalid OAuth state");
     }
     const registration = req.session.oauthRegistration;
 
     delete req.session.oauthRegistration;
     delete req.session.oauthState;
-    delete req.session.oauthStateExpiresAt;
 
     await saveSession(req);
     if (typeof code !== "string" || !code) throw new HttpError(400, "Missing authorization code");
