@@ -19,6 +19,9 @@ export const authUser = (req, res, next) => {
     catch (err) {
       console.error("JWT error name:", err.name);
       console.error("JWT error message:", err.message);
-      return res.status(401).json({error: 'Invalid or expired token'})
+      if (err instanceof jwt.TokenExpiredError)
+          return res.status(401).json({error: "Access token expired", code: "TOKEN_EXPIRED"});
+      return res.status(401).json({error: "Invalid access token", code: "TOKEN_INVALID"});
+
     }
 }

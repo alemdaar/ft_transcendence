@@ -19,11 +19,11 @@ const {sub} = req.user
     });
 
     if (!allPost.length)
-      return res.status(200).json({message: "No Posts Created Yet"});
+      return res.status(200).json({succes: "No Posts Created Yet"});
     return res.status(200).json({succes: allPost});
   } catch (err) {
       console.log(err)
-    res.status(500).json({ error: 'UNKOWN_ERROR'})
+    res.status(500).json({ error: 'An error occurred while retrieving data'})
   }
 }
 
@@ -33,10 +33,10 @@ export const viewPost = async (req, res) => {
   try {
     const oneRequest = await IfindPost(id)
     if (!oneRequest)
-      return res.status(404).json({error: 'NOT_FOUND'})
+      return res.status(404).json({error: 'Post not found'})
     res.status(200).json({succes: oneRequest})
   } catch(err) {
-    res.status(500).json({ Error: 'UNKOWN_ERROR'})
+    res.status(500).json({ error: 'An error occurred while retrieving data'})
   }
 }
 // posts that i created
@@ -52,7 +52,7 @@ export const mine = async (req, res) => {
         return res.status(200).json({error: 'No requests Posted From You!'})
     return res.status(200).json({succes: minePosts})
   } catch (error) {
-    return res.status(500).json({error: "UNKOWN_ERROR"})
+    return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
 
@@ -62,14 +62,16 @@ export const Iclaimed = async (req, res) => {
     const claimed = await prisma.studentRequest.findMany({
       where: {
         helper_id: sub,
-        status: 'claimed'
+        status: {
+          in: ['claimed', 'pending']} // maybe change this later
       }
     })
     if (!claimed.length)
-        return res.status(200).json({error: 'No Post are Claimed From You!'})
+        return res.status(200).json({succes: 'No Post are Claimed From You!'})
     return res.status(200).json({succes: claimed})
   } catch (error) {
-    return res.status(500).json({error: "UNKOWN_ERROR"})
+    console.log(error)
+    return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
 
@@ -80,26 +82,24 @@ export const GetSessionId = async (req, res) => {
       where: {
         id: id,
         // asker_id: sub, // both should acces to the data !!?
-        status: {
-          in: ['pending', 'claimed']
-        }
       },
       include: {
         meetup: true
       }
     })
     if (!studyInfo || (!studyInfo.meetup && studyInfo.mode === 'insite'))
-      return res.status(404).json({error: "NOT_FOUND"})
+      return res.status(404).json({error: "Post not found"})
+    if (studyInfo.status !== 'pending' && studyInfo.status !== 'claimed')
+			return res.status(409).json({error: 'This post is not eligible for this operation'})
     if (studyInfo.asker_id !== sub && studyInfo.helper_id !== sub)
-			return res.status(403).json({error: 'CANNOT_ACCES'})
-    // maybe fetching here too
+			return res.status(403).json({error: 'You are not authorized to perform this action'})
     const {asker_id, helper_id} = studyInfo
 	  const fetchedDt = await fetchedData(req, asker_id, helper_id)
 
     return res.status(200).json({succes: studyInfo, ...fetchedDt})
   } catch (err) {
     console.log(err)
-    return res.status(500).json({error: "UNKOWN_ERROR"})
+    return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
 
@@ -109,11 +109,11 @@ export const getAllMsg = async (req, res) => {
   try {
     const msgPost = await IfindPost(id)
     if (!msgPost)
-      return res.status(404).json({error: "NOT_FOUND"})
+      return res.status(404).json({error: "Post not found"})
     if (msgPost.asker_id !== sub && msgPost.helper_id !== sub)
-        return res.status(403).json({error: 'CANNOT_ACCES'})
+        return res.status(403).json({error: 'You are not authorized to perform this action'})
     if (msgPost.status !== 'claimed' || msgPost.mode !== 'online')
-			return res.status(409).json({error: 'ACTION_FAILED'})
+			return res.status(409).json({error: 'This post is not eligible for this operation'})
 
     const getMsgs = await prisma.sessionMessage.findMany({
       where: {
@@ -124,6 +124,6 @@ export const getAllMsg = async (req, res) => {
   return res.status(200).json({succes: getMsgs})
   } catch (error) {
     console.log(error)
-    return res.status(500).json({error: "UNKOWN_ERROR"})
+    return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
