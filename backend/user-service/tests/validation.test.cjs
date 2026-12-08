@@ -58,13 +58,13 @@ test("avatar URLs retain HTTPS parsing, normalization and length rules", () => {
     assert.equal(invalid.error.issues[0].message, "Only HTTPS URLs are allowed");
 });
 
-test("Bearer parsing requires one ASCII space and rejects whitespace inside the token", () => {
+test("Bearer parsing accepts one or more ASCII spaces and rejects whitespace inside the token", () => {
     const token = "header.payload.signature";
     for (const scheme of ["Bearer", "bearer", "bEaReR"]) {
         assert.equal(readBearerToken(`${scheme} ${token}`), token);
     }
 
-    for (const authorization of ["", "Bearer ", "Bearer", `Bearer  ${token}`, ` Bearer ${token}`,
+    for (const authorization of ["", "Bearer ", "Bearer", ` Bearer ${token}`,
         `Bearer ${token} `, `Basic ${token}`, `Bearer\t${token}`]) {
         assert.equal(readBearerToken(authorization), undefined, JSON.stringify(authorization));
     }
@@ -72,6 +72,11 @@ test("Bearer parsing requires one ASCII space and rejects whitespace inside the 
     const whitespace = " \t\r\n\v\f\u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
     for (const character of whitespace) {
         assert.equal(readBearerToken(`Bearer header${character}.payload.signature`), undefined);
+    }
+    for (const scheme of ["Bearer", "bearer", "bEaReR"]) {
+        assert.equal(readBearerToken(`${scheme} ${token}`), token);
+        assert.equal(readBearerToken(`${scheme}  ${token}`), token);
+        assert.equal(readBearerToken(`${scheme}     ${token}`), token);
     }
 });
 

@@ -15,14 +15,17 @@ function authenticate(allowBearer: boolean) {
         if (usingBearer) {
             const token = readBearerToken(authorization);
             if (token === undefined) {
+                res.set("WWW-Authenticate", "Bearer");
                 return res.status(401).json({error: "Invalid access token", code: "TOKEN_INVALID"});
             }
             try {
                 ({ userId, authVersion } = verifyAccessTokenClaims(token));
             } catch (error) {
                 if (error instanceof jwt.TokenExpiredError) {
+                    res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
                     return res.status(401).json({error: "Access token expired", code: "TOKEN_EXPIRED"});
                 }
+                res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
                 return res.status(401).json({error: "Invalid access token", code: "TOKEN_INVALID"});
             }
         }
@@ -34,10 +37,15 @@ function authenticate(allowBearer: boolean) {
 
             if (!user || user.authVersion !== authVersion) {
                 let code;
-                if (usingBearer)
+                if (usingBearer) {
+                    res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
                     code = "TOKEN_REVOKED";
-                else
+                } else {
+                    if (allowBearer)
+                        res.set("WWW-Authenticate", "Bearer");
+                
                     code = "SESSION_REVOKED";
+                }
                 return res.status(401).json({
                     error: "Session or access token revoked",
                     code: code

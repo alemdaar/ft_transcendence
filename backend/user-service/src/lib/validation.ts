@@ -9,7 +9,7 @@ export function containsOnlyCharacters(value: string, allowedCharacters: string)
 }
 
 export function readBearerToken(authorization: string): string | undefined {
-    const parts = authorization.split(" ");
+    const parts = authorization.split(/ +/);
     if (parts.length !== 2) return undefined;
 
     const [scheme, token] = parts;

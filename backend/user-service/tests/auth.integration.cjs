@@ -780,13 +780,20 @@ test("PostgreSQL authentication integration", async t => {
         });
         assert.equal((await request("/auth/me", { headers: bearer(token) })).status, 200);
         assert.equal((await request("/auth/me", { headers: { Authorization: `bEaReR ${token}` } })).status, 200);
-        assert.equal((await request("/auth/me", { headers: bearer("invalid") })).status, 401);
-        const malformed = await request("/auth/me", {
-            cookie: login.cookie,
+        const invalidToken = await request("/auth/me", {
+            headers: bearer("invalid")
+        });
+        
+        assert.equal(invalidToken.status, 401);
+        
+        assert.equal(
+            invalidToken.headers.get("www-authenticate"),
+            'Bearer error="invalid_token"'
+        );
+        const multipleSpaces = await request("/auth/me", {
             headers: { Authorization: `Bearer  ${token}` }
         });
-        assert.equal(malformed.status, 401);
-        assert.equal(malformed.data.code, "TOKEN_INVALID");
+        assert.equal(multipleSpaces.status, 200);
         assert.equal((await request("/auth/token", { method: "POST", headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", body: { displayname: "Changed" }, headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { points: 100 } })).status, 400);
