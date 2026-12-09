@@ -1,21 +1,56 @@
 import jwt from 'jsonwebtoken';
 
 export const authUser = (req, res, next) => {
-  const authorization = req.headers.authorization;
-    if (!authorization || !authorization.startsWith("Bearer "))
-      return res.status(401).json({error: false, message: 'Unauthorized'})
-    const token = authorization.split(" ")[1];
-    if (!token)
-      return res.status(401).json({ error: 'Access denied: No token provided' });
+    const authorization = req.headers.authorization;
+
+    // Missing authentication credentials.
+    if (!authorization) {
+        res.set("WWW-Authenticate", 'Bearer"');
+
+        return res.status(401).json({
+            error: "Not authenticated",
+            code: "NOT_AUTHENTICATED"
+        });
+    }
+
+    // Extract a single token, allowing one or more spaces after Bearer.
+    const match = authorization.match(/^Bearer +(\S+)$/i);
+
+    // Incorrect Authorization header format.
+    if (!match) {
+        res.set("WWW-Authenticate", 'Bearer"');
+
+        return res.status(401).json({
+            error: "Invalid access token",
+            code: "TOKEN_INVALID"
+        });
+    }
+
+    const token = match[1];
+
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = decoded;
-      req.user.sub = Number(req.user.sub)
-      next();
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        req.user = decoded;
+        req.user.sub = Number(decoded.sub);
+
+        next();
     }
     catch (err) {
-      console.error("JWT error name:", err.name);
-      console.error("JWT error message:", err.message);
-      return res.status(401).json({error: 'Invalid or expired token'})
+        // Standard challenge for expired or invalid tokens.
+        res.set("WWW-Authenticate", 'Bearer error="invalid_token"');
+
+        // Expired JWT.
+        if (err instanceof jwt.TokenExpiredError)
+            return res.status(401).json({
+                error: "Access token expired",
+                code: "TOKEN_EXPIRED"
+            });
+
+        // Invalid JWT, malformed JWT or invalid signature.
+        return res.status(401).json({
+            error: "Invalid access token",
+            code: "TOKEN_INVALID"
+        });
     }
-}
+};
