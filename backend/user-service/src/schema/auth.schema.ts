@@ -10,19 +10,6 @@ const verificationCodeSchema = z.string().length(6)
         message: "Invalid verification code"
     });
 
-const httpsAvatarUrlSchema = z.string().trim()
-    .transform(value => value
-        .replaceAll("\t", "")
-        .replaceAll("\r", "")
-        .replaceAll("\n", "")
-    )
-    .pipe(
-        z.url().max(2048)
-            .refine(value => URL.parse(value)?.protocol === "https:", {
-                message: "Only HTTPS URLs are allowed"
-            })
-    );
-
 export const emailSchema = z.object({ email: emailAddressSchema });
 
 export const registerSchema = z.object({
@@ -46,7 +33,7 @@ export const loginSchema = z.object({
 export const profileSchema = z.strictObject({
     displayname: z.string().trim().min(1).max(80).optional(),
     location: z.string().trim().max(80).nullable().optional(),
-    avatarUrl: httpsAvatarUrlSchema.nullable().optional()
+    avatarUrl: z.null().optional()
 }).refine(data => Object.keys(data).length > 0, { message: "Provide at least one profile field" });
 
 export const changePasswordSchema = z.object({

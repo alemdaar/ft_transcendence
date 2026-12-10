@@ -300,6 +300,20 @@ test("PostgreSQL authentication integration", async t => {
         ));
     });
 
+    await t.test("avatar uploads are rate limited per account", async () => {
+        await create("avatarlimit");
+        const cookie = await loginAs("avatarlimit");
+
+        for (let i = 0; i < 6; i++) {
+            const response = await request("/auth/me/avatar", {
+                method: "POST",
+                cookie
+            });
+
+            assert.equal(response.status, i < 5 ? 400 : 429);
+        }
+    });
+
     await t.test("avatar replacement removes old image", async t => {
         const sharp = require("sharp");
         const path = require("node:path");
@@ -464,7 +478,7 @@ test("PostgreSQL authentication integration", async t => {
         });
     });
 
-    await t.test("profile avatar URL change removes old local avatar", async () => {
+    await t.test("removing profile avatar deletes old local avatar", async () => {
         await create("avatarprofile");
         const cookie = await loginAs("avatarprofile");
 
@@ -481,15 +495,12 @@ test("PostgreSQL authentication integration", async t => {
             method: "PATCH",
             cookie,
             body: {
-                avatarUrl: "https://example.com/new-avatar.png"
+                avatarUrl: null
             }
         });
 
         assert.equal(response.status, 200);
-        assert.equal(
-            response.data.user.avatarUrl,
-            "https://example.com/new-avatar.png"
-        );
+        assert.equal(response.data.user.avatarUrl, null);
 
         await assert.rejects(access(filePath), {
             code: "ENOENT"
@@ -783,9 +794,9 @@ test("PostgreSQL authentication integration", async t => {
         const invalidToken = await request("/auth/me", {
             headers: bearer("invalid")
         });
-        
+
         assert.equal(invalidToken.status, 401);
-        
+
         assert.equal(
             invalidToken.headers.get("www-authenticate"),
             'Bearer error="invalid_token"'
@@ -797,7 +808,7 @@ test("PostgreSQL authentication integration", async t => {
         assert.equal((await request("/auth/token", { method: "POST", headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", body: { displayname: "Changed" }, headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { points: 100 } })).status, 400);
-        const updated = await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { displayname: "New Name", location: null, avatarUrl: "https://example.com/avatar.png" } });
+        const updated = await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { displayname: "New Name", location: null } });
         assert.equal(updated.status, 200);
         assert.equal(updated.data.user.displayname, "New Name");
         assert.equal((await request("/auth/logout", { method: "POST", cookie: login.cookie })).status, 200);

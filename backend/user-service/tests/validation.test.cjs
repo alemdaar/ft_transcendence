@@ -32,30 +32,29 @@ test("reset tokens require exactly 64 lowercase hexadecimal characters", () => {
     }
 });
 
-test("avatar URLs retain HTTPS parsing, normalization and length rules", () => {
-    for (const [avatarUrl, expected] of [
-        ["  HTTPS://exa\tmple.com/a\r\nb.webp  ", "HTTPS://example.com/ab.webp"],
-        ["https:example.com", "https:example.com"],
-        ["https://name:password@example.com/", "https://name:password@example.com/"],
-        [null, null]
+test("profile avatar can only be removed, not set by URL", () => {
+    assert.equal(
+        profileSchema.parse({ avatarUrl: null }).avatarUrl,
+        null
+    );
+
+    assert.equal(
+        profileSchema.parse({ displayname: "Student" }).avatarUrl,
+        undefined
+    );
+
+    for (const avatarUrl of [
+        "https://example.com/avatar.jpg",
+        "http://example.com/avatar.jpg",
+        "/auth/avatars/photo.webp",
+        "javascript:alert(1)",
+        ""
     ]) {
-        assert.equal(profileSchema.parse({ avatarUrl }).avatarUrl, expected);
+        assert.equal(
+            profileSchema.safeParse({ avatarUrl }).success,
+            false
+        );
     }
-    assert.equal(profileSchema.parse({ displayname: "Student" }).avatarUrl, undefined);
-
-    const prefix = "https://example.com/";
-    const maxLengthUrl = prefix + "a".repeat(2048 - prefix.length);
-    assert.equal(profileSchema.parse({ avatarUrl: ` ${maxLengthUrl}\n` }).avatarUrl, maxLengthUrl);
-
-    for (const avatarUrl of ["http://example.com/", "javascript:alert(1)", "data:image/webp;base64,Zg==",
-        "file:///tmp/avatar.webp", "//example.com/", "https://", maxLengthUrl + "a", 42]) {
-        assert.equal(profileSchema.safeParse({ avatarUrl }).success, false, String(avatarUrl));
-    }
-
-    const invalid = profileSchema.safeParse({ avatarUrl: "http://example.com/" });
-    assert.equal(invalid.success, false);
-    assert.deepEqual(invalid.error.issues[0].path, ["avatarUrl"]);
-    assert.equal(invalid.error.issues[0].message, "Only HTTPS URLs are allowed");
 });
 
 test("Bearer parsing accepts one or more ASCII spaces and rejects whitespace inside the token", () => {

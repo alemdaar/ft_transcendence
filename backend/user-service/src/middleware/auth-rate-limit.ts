@@ -20,8 +20,10 @@ export const oauthRateLimit = ipLimit(30);
 
 // Atomic PostgreSQL counters apply across IPs, restarts and service instances.
 export function accountRateLimit(scope: string, limit: number, minutes: number) {
-    return async (req: Request, _res: Response, next: NextFunction) => {
-        const email = emailAddressSchema.safeParse(req.body?.email);
+    return async (req: Request, res: Response, next: NextFunction) => {
+        const email = emailAddressSchema.safeParse(
+            res.locals.user?.email ?? req.body?.email
+        );
         if (!email.success) return next();
         const key = crypto.createHash("sha256").update(`${scope}:${email.data}`).digest("hex");
         const now = new Date();
