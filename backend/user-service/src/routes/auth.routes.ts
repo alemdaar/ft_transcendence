@@ -30,6 +30,5 @@ authRouter.post("/reset-password", passwordResetRateLimit, resetPassword);
 authRouter.delete("/me", sensitiveRateLimit, requireSession, deleteAccount);
 authRouter.get("/42", oauthRateLimit, authorize42);
 authRouter.get("/42/callback", oauthRateLimit, callback42);
-authRouter.use("/avatars", express.static(avatarDir, {index: false, dotfiles: "deny", maxAge: "1d"})
-);
+authRouter.use("/avatars", express.static(avatarDir, {index: false, dotfiles: "deny", maxAge: "1d"}));
 export default authRouter;

@@ -19,7 +19,7 @@ export async function saveAvatar(
 
     try {
         const image = sharp(buffer, {
-            limitInputPixels: 20_000_000,
+            limitInputPixels: 20_000_000, //20_000_000 equals 20 megapixels, which is a reasonable limit for an avatar image 
             failOn: "error"
         });
 

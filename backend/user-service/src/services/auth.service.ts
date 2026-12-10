@@ -9,7 +9,7 @@ import type { FortyTwoUser } from "./fortytwo.service";
 export const publicUserSelect = {
     id: true, email: true, username: true, intraId: true, avatarUrl: true,
     campus: true, points: true, displayname: true, location: true
-} as const;
+};
 
 export function publicUser(user: User) {
     const { id, email, username, intraId, avatarUrl, campus, points, displayname, location } = user;

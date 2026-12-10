@@ -17,9 +17,11 @@ export async function batchUsers(req: Request, res: Response) {
     const users = await findUsersByIds(ids);
     const byId = new Map(users.map(user => [user.id, user]));
 
-    // One object per existing ID, preserving input order and excluding private fields.
-    return res.json(ids.flatMap(id => {
+    const theResult = [];
+    for (const id of ids) {
         const user = byId.get(id);
-        return user ? [user] : [];
-    }));
+        if (user)
+            theResult.push(user);
+    }
+    return res.json(theResult);
 }
