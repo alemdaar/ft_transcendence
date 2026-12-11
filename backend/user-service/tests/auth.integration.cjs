@@ -195,6 +195,67 @@ test("PostgreSQL authentication integration", async t => {
         );
     });
 
+    await t.test("users can send friend requests", async () => {
+        const sender = await create("requestsender");
+        const receiver = await create("requestreceiver");
+
+        const cookie = await loginAs("requestsender");
+
+        const response = await request("/friends/requests", {
+            method: "POST",
+            cookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(response.status, 201);
+        assert.equal(response.data.friendship.senderId, sender.id);
+        assert.equal(response.data.friendship.receiverId, receiver.id);
+        assert.equal(response.data.friendship.status, "PENDING");
+    });
+
+    await t.test("invalid friend requests are rejected", async () => {
+        const sender = await create("invalidsender");
+        const receiver = await create("invalidreceiver");
+
+        const cookie = await loginAs("invalidsender");
+        const receiverCookie = await loginAs("invalidreceiver");
+
+        // Unauthenticated request
+        assert.equal((await request("/friends/requests", {
+            body: { receiverId: receiver.id }
+        })).status, 401);
+
+        // Self-request
+        assert.equal((await request("/friends/requests", {
+            cookie,
+            body: { receiverId: sender.id }
+        })).status, 400);
+
+        // Nonexistent user
+        assert.equal((await request("/friends/requests", {
+            cookie,
+            body: { receiverId: 2147483647 }
+        })).status, 404);
+
+        // Valid request
+        assert.equal((await request("/friends/requests", {
+            cookie,
+            body: { receiverId: receiver.id }
+        })).status, 201);
+
+        // Duplicate request
+        assert.equal((await request("/friends/requests", {
+            cookie,
+            body: { receiverId: receiver.id }
+        })).status, 409);
+
+        // Reverse duplicate request
+        assert.equal((await request("/friends/requests", {
+            cookie: receiverCookie,
+            body: { receiverId: sender.id }
+        })).status, 409);
+    });
+
     await t.test("batch user lookup authenticates and returns public profiles in requested order", async () => {
         const first = await create("batchone");
         const second = await create("batchtwo");
