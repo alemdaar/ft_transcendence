@@ -161,6 +161,40 @@ test("PostgreSQL authentication integration", async t => {
     }
     const bearer = token => ({ Authorization: `Bearer ${token}` });
 
+    await t.test("friendship database constraints prevent invalid relationships", async () => {
+        const first = await create("friendone");
+        const second = await create("friendtwo");
+
+        const insertFriendship = (senderId, receiverId) =>
+            migrationClient.query(
+                `INSERT INTO "Friendship"
+                    ("senderId", "receiverId", "updatedAt")
+                 VALUES ($1, $2, NOW())`,
+                [senderId, receiverId]
+            );
+
+        // Self-request
+        await assert.rejects(
+            insertFriendship(first.id, first.id),
+            { code: "23514" }
+        );
+
+        // Valid friendship
+        await insertFriendship(first.id, second.id);
+
+        // Duplicate request
+        await assert.rejects(
+            insertFriendship(first.id, second.id),
+            { code: "23505" }
+        );
+
+        // Duplicate request in reverse direction
+        await assert.rejects(
+            insertFriendship(second.id, first.id),
+            { code: "23505" }
+        );
+    });
+
     await t.test("batch user lookup authenticates and returns public profiles in requested order", async () => {
         const first = await create("batchone");
         const second = await create("batchtwo");
