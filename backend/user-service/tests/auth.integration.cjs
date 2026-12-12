@@ -1003,4 +1003,90 @@ test("PostgreSQL authentication integration", async t => {
         assert.ok(blocked.data.retryAfter > 0);
         assert.equal(await prisma.authRateLimit.count({ where: { key: crypto.createHash("sha256").update(`verify:${address}`).digest("hex") } }), 1);
     });
+    await t.test("receiver can accept a friend request", async () => {
+        const sender = await create("acceptsender");
+        const receiver = await create("acceptreceiver");
+
+        const senderCookie = await loginAs("acceptsender");
+        const receiverCookie = await loginAs("acceptreceiver");
+
+        const created = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(created.status, 201);
+
+        const friendshipId = created.data.friendship.id;
+
+        const accepted = await request(
+            `/friends/requests/${friendshipId}/accept`,
+            {
+                method: "PATCH",
+                cookie: receiverCookie
+            }
+        );
+
+        assert.equal(accepted.status, 200);
+        assert.equal(accepted.data.friendship.id, friendshipId);
+        assert.equal(accepted.data.friendship.senderId, sender.id);
+        assert.equal(accepted.data.friendship.receiverId, receiver.id);
+        assert.equal(accepted.data.friendship.status, "ACCEPTED");
+    });
+
+    await t.test("only the receiver can accept a pending friend request", async () => {
+        const sender = await create("securesender");
+        const receiver = await create("securereceiver");
+        await create("outsider");
+
+        const senderCookie = await loginAs("securesender");
+        const receiverCookie = await loginAs("securereceiver");
+        const outsiderCookie = await loginAs("outsider");
+
+        const created = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(created.status, 201);
+
+        const id = created.data.friendship.id;
+        const endpoint = `/friends/requests/${id}/accept`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint, {
+            method: "PATCH"
+        })).status, 401);
+
+        // Sender
+        assert.equal((await request(endpoint, {
+            method: "PATCH",
+            cookie: senderCookie
+        })).status, 404);
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            method: "PATCH",
+            cookie: outsiderCookie
+        })).status, 404);
+
+        // Invalid friendship ID
+        assert.equal((await request("/friends/requests/abc/accept", {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 400);
+
+        // Receiver
+        assert.equal((await request(endpoint, {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 200);
+
+        // Already accepted
+        assert.equal((await request(endpoint, {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 404);
+    });
+
 });

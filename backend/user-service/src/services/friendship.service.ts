@@ -19,3 +19,21 @@ export async function sendFriendRequest(senderId: number, receiverId: number) {
         }
     });
 }
+
+export async function acceptFriendRequest(friendshipId: number, userId: number) {
+    const [friendship] = await prisma.friendship.updateManyAndReturn({
+        where: {
+            id: friendshipId,
+            receiverId: userId,
+            status: "PENDING"
+        },
+        data: {
+            status: "ACCEPTED"
+        }
+    });
+
+    if (!friendship)
+        throw new HttpError(404, "Pending friend request not found");
+
+    return friendship;
+}
