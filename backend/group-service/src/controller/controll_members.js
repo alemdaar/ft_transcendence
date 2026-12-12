@@ -62,7 +62,7 @@ export const getGroupMembers = async (req, res) => {
             },
             orderBy: {id: 'asc'}
         })
-        const MembersWithProfiles = await fetchProfiles(members)
+        const MembersWithProfiles = await fetchProfiles(req.headers.authorization, members)
         return res.status(200).json(MembersWithProfiles)
     } catch (error) {
         console.error(error)

@@ -208,3 +208,7 @@ export const getOneGroup = async (req, res) => {
 		return res.status(500).json({error: 'Unexpected error, try later...'})
 	}
 }
+
+
+// in team groups, distiguish between side or cursus projects
+// max member for general group

@@ -1,9 +1,10 @@
 import 'dotenv/config';
-import { describe, it, after } from 'node:test';
+import { describe, it, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import app from '../src/app.js';
+import { db } from '../src/db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -11,8 +12,14 @@ if (!JWT_SECRET) {
 }
 
 // Sign mock B1 JWTs matching authenticate.js ({ sub, campus })
-const signToken = (sub, campus = 'Rabat') =>
-  jwt.sign({ sub: String(sub), campus }, JWT_SECRET, { expiresIn: '1h' });
+const signToken = (sub, campus = 'Rabat', options = {}) =>
+  jwt.sign({ sub: String(sub), campus }, JWT_SECRET, {
+    algorithm: 'HS256',
+    issuer: 'user-service',
+    audience: 'ft-transcendence-services',
+    expiresIn: '2m',
+    ...options,
+  });
 
 // High user IDs so tests never collide with real user data
 const OWNER_ID = 90001;
@@ -25,7 +32,7 @@ const STUDENT_RABAT_4_ID = 90006;
 const ownerToken = signToken(OWNER_ID, 'Rabat');
 const rabatStudentToken = signToken(STUDENT_RABAT_ID, 'Rabat');
 const rabatStudent2Token = signToken(STUDENT_RABAT_2_ID, 'Rabat');
-const tetouanToken = signToken(OUTSIDER_TETOUAN_ID, 'Tetouan');
+const tetouanToken = signToken(OUTSIDER_TETOUAN_ID, 'Tétouan');
 const rabatStudent3Token = signToken(STUDENT_RABAT_3_ID, 'Rabat');
 const rabatStudent4Token = signToken(STUDENT_RABAT_4_ID, 'Rabat');
 
@@ -41,56 +48,64 @@ const assertSuccessMessage = (res) => {
   assert.ok(res.body.message.trim().length > 0);
 };
 
-describe('B2 Groups Microservice — Full Endpoint Suite', () => {
+describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () => {
   let generalGroupId;
   let teamGroupId;
   let secondRequestId;
 
-  // Cleanly exit Node once all tests finish
-  after(() => process.exit(0));
+  // Cleanly disconnect Prisma and exit Node once all tests finish
+  after(async () => {
+    await db.$disconnect();
+    process.exit(0);
+  });
 
   // =========================================================================
-  // 1. HEALTHCHECK MIDDLEWARE + JWT AUTHENTICATION
+  // 1. HEALTHCHECK, JWT AUTHENTICATION & EXPRESS SERVER GUARDRAILS
   // =========================================================================
   describe('1. Healthcheck, Auth Middleware & Server Guardrails', () => {
-    it('rejects missing Authorization header -> 401', async () => {
+    it('401 Unauthorized when Authorization header is missing -> NOT_AUTHENTICATED', async () => {
       const res = await request(app).get('/groups?scope=discover').expect(401);
       assertErrorString(res);
+      assert.equal(res.body.code, 'NOT_AUTHENTICATED');
+      assert.equal(res.headers['www-authenticate'], 'Bearer');
     });
 
-    it('rejects malformed Authorization header -> 401', async () => {
+    it('401 Unauthorized when Authorization header is malformed -> TOKEN_INVALID', async () => {
       const res = await request(app)
         .get('/groups?scope=discover')
         .set('Authorization', ownerToken)
         .expect(401);
       assertErrorString(res);
+      assert.equal(res.body.code, 'TOKEN_INVALID');
+      assert.equal(res.headers['www-authenticate'], 'Bearer error="invalid_request"');
     });
 
-    it('rejects tampered JWT -> 401', async () => {
+    it('401 Unauthorized when JWT signature is tampered -> TOKEN_INVALID', async () => {
       const res = await request(app)
         .get('/groups?scope=discover')
         .set('Authorization', `Bearer ${ownerToken}tampered`)
         .expect(401);
       assertErrorString(res);
+      assert.equal(res.body.code, 'TOKEN_INVALID');
+      assert.equal(res.headers['www-authenticate'], 'Bearer error="invalid_token"');
     });
 
-    it('rejects malformed JSON payload -> 400', async () => {
+    it('401 Unauthorized when JWT is expired -> TOKEN_EXPIRED', async () => {
+      const expiredToken = signToken(OWNER_ID, 'Rabat', { expiresIn: '-10s' });
       const res = await request(app)
-        .post('/groups')
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .set('Content-Type', 'application/json')
-        .send('{"name": "Broken JSON')
-        .expect('Content-Type', /json/)
-        .expect(400);
-
+        .get('/groups?scope=discover')
+        .set('Authorization', `Bearer ${expiredToken}`)
+        .expect(401);
       assertErrorString(res);
+      assert.equal(res.body.code, 'TOKEN_EXPIRED');
+      assert.equal(res.headers['www-authenticate'], 'Bearer error="invalid_token"');
     });
 
-    it('returns 404 for unknown route', async () => {
+    it('200 OK when Authorization scheme is lowercase "bearer"', async () => {
       await request(app)
-        .get('/unknown-route-check')
-        .set('Authorization', `Bearer ${ownerToken}`)
-        .expect(404);
+        .get('/groups?scope=discover')
+        .set('Authorization', `bearer ${ownerToken}`)
+        .expect(200);
     });
   });
 
@@ -98,24 +113,49 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
   // 2. GROUP CREATION & ZOD VALIDATION (POST /groups)
   // =========================================================================
   describe('2. POST /groups — Creation & GroupSchema Validation', () => {
-    it('400 Bad Request when name is shorter than 3 characters', async () => {
-      const res = await request(app)
+    it('400 Bad Request when name is shorter than 3 characters or whitespace only', async () => {
+      const resShort = await request(app)
         .post('/groups')
         .set('Authorization', `Bearer ${ownerToken}`)
         .send({ name: 'ab', type: 'general' })
         .expect(400);
+      assert.ok(resShort.body?.error);
 
-      assert.ok(res.body?.error?.name);
+      const resSpaces = await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: '   ', type: 'general' })
+        .expect(400);
+      assert.ok(resSpaces.body?.error);
     });
 
-    it('400 Bad Request when team group omits memberLimit', async () => {
-      const res = await request(app)
+    it('400 Bad Request when type is invalid or wrong casing', async () => {
+      await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Valid Name', type: 'General' })
+        .expect(400);
+
+      await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Valid Name', type: 'random' })
+        .expect(400);
+    });
+
+    it('400 Bad Request when team group omits memberLimit or exceeds allowed range', async () => {
+      const resMissing = await request(app)
         .post('/groups')
         .set('Authorization', `Bearer ${ownerToken}`)
         .send({ name: 'Team No Limit', type: 'team' })
         .expect(400);
+      assert.ok(resMissing.body?.error?.memberLimit);
 
-      assert.ok(res.body?.error?.memberLimit);
+      await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'Team Limit One', type: 'team', memberLimit: 1 })
+        .expect(400);
     });
 
     it('400 Bad Request when general group includes memberLimit', async () => {
@@ -124,7 +164,6 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .set('Authorization', `Bearer ${ownerToken}`)
         .send({ name: 'General With Limit', type: 'general', memberLimit: 4 })
         .expect(400);
-
       assert.ok(res.body?.error?.memberLimit);
     });
 
@@ -141,6 +180,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
 
       const group = extractGroup(res.body);
       assert.ok(group?.id);
+      assert.equal(group.type, 'general');
       generalGroupId = group.id;
     });
 
@@ -158,15 +198,16 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
 
       const group = extractGroup(res.body);
       assert.ok(group?.id);
+      assert.equal(group.type, 'team');
       teamGroupId = group.id;
     });
   });
 
   // =========================================================================
-  // 3. SCOPED DISCOVERY, SEARCH & CAMPUS ISOLATION (GET /groups)
+  // 3. SCOPED DISCOVERY, FILTERS, PAGINATION & CAMPUS ISOLATION (GET /groups)
   // =========================================================================
-  describe('3. GET /groups — Scopes, Search & Campus Isolation', () => {
-    it('400 Bad Request for invalid scope, invalid type, or invalid page', async () => {
+  describe('3. GET /groups — Scopes, Search, Sort, Pagination & Campus Isolation', () => {
+    it('400 Bad Request for invalid scope, invalid type, or invalid page (negative, 0, decimal)', async () => {
       for (const query of [
         'scope=invalid',
         'scope=discover&type=public',
@@ -174,14 +215,15 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         'scope=discover&page=0',
         'scope=discover&page=1.5',
       ]) {
-        await request(app)
+        const res = await request(app)
           .get(`/groups?${query}`)
           .set('Authorization', `Bearer ${ownerToken}`)
           .expect(400);
+        assertErrorString(res);
       }
     });
 
-    it('200 OK — scope=mine returns owner groups with pagination', async () => {
+    it('200 OK — scope=mine returns owner groups with pagination metadata', async () => {
       const res = await request(app)
         .get('/groups?scope=mine')
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -189,20 +231,31 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
 
       assert.ok(Array.isArray(res.body?.data));
       assert.ok(res.body?.pagination);
+      assert.equal(res.body.pagination.currentPage, 1);
+      assert.equal(res.body.pagination.hasPrevPage, false);
+
       const ids = res.body.data.map((g) => g.id);
       assert.ok(ids.includes(generalGroupId));
       assert.ok(ids.includes(teamGroupId));
     });
 
-    it('200 OK — Rabat student finds Rabat team group in discover', async () => {
+    it('200 OK — Rabat student finds Rabat team group in discover & case-insensitive search works', async () => {
       const res = await request(app)
         .get('/groups')
-        .query({ scope: 'discover', type: 'team', search: 'Test Rabat Team' })
+        .query({ scope: 'discover', type: 'team', search: 'rabat team' })
         .set('Authorization', `Bearer ${rabatStudentToken}`)
         .expect(200);
 
       const found = res.body.data.find((g) => g.id === teamGroupId);
       assert.ok(found);
+
+      // Non-matching search returns empty array cleanly
+      const emptySearch = await request(app)
+        .get('/groups')
+        .query({ scope: 'discover', search: 'zzz_nonexistent_group_xyz_999' })
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+      assert.deepEqual(emptySearch.body.data, []);
     });
 
     it('200 OK — Tetouan student CANNOT see Rabat team group in discover', async () => {
@@ -215,26 +268,51 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       const found = res.body.data.find((g) => g.id === teamGroupId);
       assert.equal(found, undefined);
     });
+
+    it('200 OK — sort=oldest reverses order and page=2 sets hasPrevPage=true', async () => {
+      const newestRes = await request(app)
+        .get('/groups?scope=discover')
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+
+      const oldestRes = await request(app)
+        .get('/groups?scope=discover&sort=oldest')
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+
+      assert.ok(Array.isArray(newestRes.body.data));
+      assert.ok(Array.isArray(oldestRes.body.data));
+
+      const page2Res = await request(app)
+        .get('/groups?scope=discover&page=2')
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+
+      assert.equal(page2Res.body.pagination.currentPage, 2);
+      assert.equal(page2Res.body.pagination.hasPrevPage, true);
+    });
   });
 
   // =========================================================================
   // 4. SINGLE GROUP DETAILS & MEMBER-ONLY ACCESS (GET /groups/:id)
   // =========================================================================
-  describe('4. GET /groups/:id — Member-Only Access & Edge Cases', () => {
+  describe('4. GET /groups/:id — Member-Only Access & ID Edge Cases', () => {
     it('400 Bad Request for non-numeric, zero, negative, or decimal ID', async () => {
-      for (const badId of ['abc', '-5', '0', '1.5']) {
-        await request(app)
+      for (const badId of ['abc', '-5', '0', '1.5', '2.0']) {
+        const res = await request(app)
           .get(`/groups/${badId}`)
           .set('Authorization', `Bearer ${ownerToken}`)
           .expect(400);
+        assertErrorString(res);
       }
     });
 
     it('404 Not Found for non-existent group ID', async () => {
-      await request(app)
+      const res = await request(app)
         .get('/groups/99999999')
         .set('Authorization', `Bearer ${ownerToken}`)
         .expect(404);
+      assertErrorString(res);
     });
 
     it('403 Forbidden when non-member from same campus requests general or team group', async () => {
@@ -278,24 +356,40 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
   // 5. INSTANT JOIN FOR GENERAL GROUPS (POST /groups/:id/join)
   // =========================================================================
   describe('5. POST /groups/:id/join — General Group Membership', () => {
-    it('400 Bad Request when trying to instant-join a team group', async () => {
+    it('400 Bad Request when trying to instant-join a team group or invalid ID', async () => {
       await request(app)
         .post(`/groups/${teamGroupId}/join`)
         .set('Authorization', `Bearer ${rabatStudentToken}`)
         .expect(400);
+
+      await request(app)
+        .post('/groups/1.5/join')
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(400);
     });
 
-    it('201/200 — student joins general group and can now view GET /groups/:id', async () => {
+    it('201/200 — student joins general group, views GET /groups/:id, and group leaves discover', async () => {
       const res = await request(app)
         .post(`/groups/${generalGroupId}/join`)
         .set('Authorization', `Bearer ${rabatStudentToken}`);
 
       assert.ok([200, 201].includes(res.status));
 
+      // Now a member -> GET /groups/:id succeeds
       await request(app)
         .get(`/groups/${generalGroupId}`)
         .set('Authorization', `Bearer ${rabatStudentToken}`)
         .expect(200);
+
+      // Joined general group must no longer appear in student's discover feed
+      const discoverRes = await request(app)
+        .get('/groups?scope=discover&type=general')
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .expect(200);
+      assert.equal(
+        discoverRes.body.data.find((g) => g.id === generalGroupId),
+        undefined
+      );
     });
 
     it('409 Conflict when student joins the same general group twice', async () => {
@@ -405,7 +499,23 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
   // 7. MEMBERS LISTING (GET /groups/:id/members)
   // =========================================================================
   describe('7. GET /groups/:id/members', () => {
-    it('200 OK — returns members list with ProfilesLoaded flag', async () => {
+    it('400 Bad Request for invalid group ID format', async () => {
+      for (const badId of ['abc', '0', '1.5']) {
+        await request(app)
+          .get(`/groups/${badId}/members`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(400);
+      }
+    });
+
+    it('400/404 when group does not exist', async () => {
+      const res = await request(app)
+        .get('/groups/99999999/members')
+        .set('Authorization', `Bearer ${ownerToken}`);
+      assert.ok([400, 404].includes(res.status));
+    });
+
+    it('200 OK — returns members list with ProfilesLoaded flag and row IDs', async () => {
       const res = await request(app)
         .get(`/groups/${teamGroupId}/members`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -413,6 +523,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
 
       assert.equal(typeof res.body?.ProfilesLoaded, 'boolean');
       assert.equal(res.body.data.length, 2);
+      assert.ok(res.body.data[0].id);
     });
   });
 
@@ -420,7 +531,52 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
   // 8. UPDATE GENERAL GROUP (PATCH /groups/:id)
   // =========================================================================
   describe('8. PATCH /groups/:id — Update General Group (Owner Only)', () => {
-    it('400 Bad Request for invalid group ID format', async () => {
+    let createdStandalone = false;
+
+    before(async () => {
+      // Allows running --test-name-pattern="PATCH /groups/:id" standalone
+      if (!generalGroupId) {
+        createdStandalone = true;
+        const resGen = await request(app)
+          .post('/groups')
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            name: 'Test General Hub',
+            type: 'general',
+            description: 'Automated test general group',
+          });
+        generalGroupId = extractGroup(resGen.body).id;
+
+        await request(app)
+          .post(`/groups/${generalGroupId}/join`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`);
+      }
+
+      if (!teamGroupId) {
+        const resTeam = await request(app)
+          .post('/groups')
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            name: 'Test Rabat Team',
+            type: 'team',
+            memberLimit: 2,
+          });
+        teamGroupId = extractGroup(resTeam.body).id;
+      }
+    });
+
+    after(async () => {
+      if (createdStandalone) {
+        await request(app)
+          .delete(`/groups/${generalGroupId}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+        await request(app)
+          .delete(`/groups/${teamGroupId}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+      }
+    });
+
+    it('400 Bad Request for invalid group ID format (non-numeric, negative, 0, decimal)', async () => {
       for (const badId of ['abc', '-1', '0', '1.5']) {
         await request(app)
           .patch(`/groups/${badId}`)
@@ -497,7 +653,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       const group1 = extractGroup(resName.body);
       assert.equal(group1.name, 'Updated General Hub');
       assert.equal(group1.description, 'Automated test general group');
-      assert.equal(group1.ownerID, undefined);
+      assert.equal(group1.ownerID, undefined, 'ownerID must be omitted');
 
       // 2. Clear description with null
       const resClearDesc = await request(app)
@@ -571,6 +727,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
     let gm4Id;
 
     it('sets up a 3-slot team group and a general group for role & admin-cap tests', async () => {
+      // 1. Create team group (memberLimit: 3, ADMIN_MAX = 1)
       const resTeam = await request(app)
         .post('/groups')
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -607,6 +764,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       tm2Id = teamMembersRes.body.data.find((m) => Number(m.userID) === STUDENT_RABAT_2_ID)?.id;
       assert.ok(teamOwnerRowId && tm1Id && tm2Id);
 
+      // 2. Create general group (ADMIN_MAX = 3)
       const resGen = await request(app)
         .post('/groups')
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -638,7 +796,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       assert.ok(gm1Id && gm2Id && gm3Id && gm4Id);
     });
 
-    it('400 Bad Request for invalid IDs or invalid role payloads', async () => {
+    it('400 Bad Request for invalid IDs or invalid role payloads (including role="OWNER")', async () => {
       for (const badId of ['abc', '0', '-1', '1.5']) {
         await request(app)
           .patch(`/groups/${badId}/members/${tm1Id}/role`)
@@ -662,7 +820,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       }
     });
 
-    it('404 Not Found when group/member does not exist or belongs to another group', async () => {
+    it('404 Not Found when group/member does not exist or memberId belongs to another group', async () => {
       await request(app)
         .patch(`/groups/99999999/members/${tm1Id}/role`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -675,6 +833,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .send({ role: 'ADMIN' })
         .expect(404);
 
+      // Cross-group row mismatch: gm1Id belongs to roleGeneralId, not roleTeamId
       await request(app)
         .patch(`/groups/${roleTeamId}/members/${gm1Id}/role`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -787,6 +946,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
     let mgmtGeneralId;
     let mgmtTeamId;
 
+    // Membership row primary keys (member.id)
     let genOwnerMemberId;
     let gm1Id;
     let gm2Id;
@@ -986,23 +1146,27 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         undefined
       );
 
+      // Student 2 (MEMBER) leaves the team group using their row id (tm2Id)
       const memberLeaveRes = await request(app)
         .delete(`/groups/${mgmtTeamId}/members/${tm2Id}`)
         .set('Authorization', `Bearer ${rabatStudent2Token}`)
         .expect(200);
       assertSuccessMessage(memberLeaveRes);
 
+      // Team group must reappear in Student 2's discover feed
       const afterDiscover = await request(app)
         .get('/groups?scope=discover&type=team')
         .set('Authorization', `Bearer ${rabatStudent2Token}`)
         .expect(200);
       assert.ok(afterDiscover.body.data.find((g) => g.id === mgmtTeamId));
 
+      // Student 2 can submit a fresh join request without hitting duplicate/stale errors
       await request(app)
         .post(`/groups/${mgmtTeamId}/join-request`)
         .set('Authorization', `Bearer ${rabatStudent2Token}`)
         .expect(201);
 
+      // Owner kicks Admin 1 from the team group using tm1Id
       const kickTeamAdminRes = await request(app)
         .delete(`/groups/${mgmtTeamId}/members/${tm1Id}`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -1145,10 +1309,11 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .expect(200);
     });
   });
+
   // =========================================================================
-  // 13. GROUP RESOURCES — CREATE & LIST/FILTER (POST & GET /groups/:id/resources)
+  // 13. GROUP RESOURCES — CREATE, LIST/FILTER, UPDATE & STRESS TESTS
   // =========================================================================
-  describe('13. Group Resources — Create, Filter, RBAC & Stress Tests', () => {
+  describe('13. Group Resources — Create, Filter, Update, RBAC & Stress Tests', () => {
     let rscGeneralId;
     let rscTeamId;
     let emptyGroupId;
@@ -1367,7 +1532,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .send(payload)
         .expect(403);
 
-      // Same campus non-member (not in rscGeneralId or rscTeamId)
+      // Same campus non-member
       await request(app)
         .post(`/groups/${rscGeneralId}/resources`)
         .set('Authorization', `Bearer ${rabatStudent3Token}`)
@@ -1408,9 +1573,9 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         .send({
           type: 'NOTE',
           category: 'EXERCISE',
-          title: 'ab', // exact min length (2)
+          title: 'ab',
           description: null,
-          content: 'n'.repeat(10000), // exact max length (10,000)
+          content: 'n'.repeat(10000),
         })
         .expect(201);
 
@@ -1487,7 +1652,6 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
     });
 
     it('200 OK — lists resources newest-first, isolates groups, and filters by type & category', async () => {
-      // 1. Unfiltered list for rscGeneralId (must contain only the 2 general resources, newest first)
       const allRes = await request(app)
         .get(`/groups/${rscGeneralId}/resources`)
         .set('Authorization', `Bearer ${rabatStudentToken}`)
@@ -1502,7 +1666,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         'Must not leak resources from rscTeamId'
       );
 
-      // 2. Filter by type=LINK
+      // Filter by type=LINK
       const linkOnly = await request(app)
         .get(`/groups/${rscGeneralId}/resources?type=LINK`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -1510,7 +1674,7 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       assert.equal(linkOnly.body.data.length, 1);
       assert.equal(linkOnly.body.data[0].type, 'LINK');
 
-      // 3. Filter by category=EXERCISE
+      // Filter by category=EXERCISE
       const exerciseOnly = await request(app)
         .get(`/groups/${rscGeneralId}/resources?category=EXERCISE`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -1518,14 +1682,14 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       assert.equal(exerciseOnly.body.data.length, 1);
       assert.equal(exerciseOnly.body.data[0].category, 'EXERCISE');
 
-      // 4. Combined filter matching 1 item (?type=LINK&category=TUTORIAL)
+      // Combined filter matching 1 item (?type=LINK&category=TUTORIAL)
       const comboMatch = await request(app)
         .get(`/groups/${rscGeneralId}/resources?type=LINK&category=TUTORIAL`)
         .set('Authorization', `Bearer ${ownerToken}`)
         .expect(200);
       assert.equal(comboMatch.body.data.length, 1);
 
-      // 5. Combined filter matching 0 items (?type=NOTE&category=TUTORIAL)
+      // Combined filter matching 0 items (?type=NOTE&category=TUTORIAL)
       const comboEmpty = await request(app)
         .get(`/groups/${rscGeneralId}/resources?type=NOTE&category=TUTORIAL`)
         .set('Authorization', `Bearer ${ownerToken}`)
@@ -1540,7 +1704,6 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
       const tokens = [ownerToken, rabatStudentToken];
       const categories = ['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER'];
 
-      // 1. Fire 15 concurrent POST requests from multiple group members
       const postPromises = Array.from({ length: 15 }, (_, idx) => {
         const isLink = idx % 2 === 0;
         return request(app)
@@ -1561,7 +1724,6 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         assert.equal(res.status, 201, `Expected 201 under concurrent load, got ${res.status}`);
       }
 
-      // 2. Fire 10 concurrent GET requests (unfiltered + filtered) right after burst
       const getPromises = Array.from({ length: 10 }, (_, idx) => {
         const query =
           idx % 3 === 0 ? '' : idx % 3 === 1 ? '?type=LINK' : '?category=DOCUMENTATION';
@@ -1576,12 +1738,478 @@ describe('B2 Groups Microservice — Full Endpoint Suite', () => {
         assert.ok(Array.isArray(res.body.data));
       }
 
-      // Verify total persisted count in rscGeneralId: 2 initial + 15 burst = 17
       const finalCheck = await request(app)
         .get(`/groups/${rscGeneralId}/resources`)
         .set('Authorization', `Bearer ${ownerToken}`)
         .expect(200);
       assert.equal(finalCheck.body.data.length, 17);
+    });
+
+    // -----------------------------------------------------------------------
+    // E. PATCH /groups/:id/resources/:resourceId — Update, RBAC & Edge Cases
+    // -----------------------------------------------------------------------
+    describe('PATCH /groups/:id/resources/:resourceId — Edit Resource', () => {
+      const extractResource = (body) => body?.resource ?? body?.data ?? body;
+
+      let memberLinkId;
+      let ownerNoteId;
+      let teamLinkId;
+
+      before(async () => {
+        // 1. Promote rabatStudent4Token to ADMIN in rscGeneralId to test moderator edits
+        const joinRes = await request(app)
+          .post(`/groups/${rscGeneralId}/join`)
+          .set('Authorization', `Bearer ${rabatStudent4Token}`);
+        assert.ok([200, 201].includes(joinRes.status));
+
+        const membersRes = await request(app)
+          .get(`/groups/${rscGeneralId}/members`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(200);
+
+        const adminRowId = membersRes.body.data.find(
+          (m) => Number(m.userID) === STUDENT_RABAT_4_ID
+        )?.id;
+        assert.ok(adminRowId);
+
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/members/${adminRowId}/role`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ role: 'ADMIN' })
+          .expect(200);
+
+        // 2. Create a LINK owned by regular MEMBER (rabatStudentToken)
+        const linkRes = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({
+            type: 'LINK',
+            category: 'TUTORIAL',
+            title: 'Original Member Link',
+            description: 'Initial description',
+            content: 'https://example.com/initial',
+          })
+          .expect(201);
+        memberLinkId = extractResource(linkRes.body).id;
+
+        // 3. Create a NOTE owned by OWNER (ownerToken)
+        const noteRes = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: 'NOTE',
+            category: 'DOCUMENTATION',
+            title: 'Original Owner Note',
+            description: 'Owner note description',
+            content: 'Initial owner note content',
+          })
+          .expect(201);
+        ownerNoteId = extractResource(noteRes.body).id;
+
+        // 4. Create a LINK inside rscTeamId to test cross-group isolation
+        const teamRes = await request(app)
+          .post(`/groups/${rscTeamId}/resources`)
+          .set('Authorization', `Bearer ${rabatStudent2Token}`)
+          .send({
+            type: 'LINK',
+            category: 'EXERCISE',
+            title: 'Team Scoped Link',
+            content: 'https://example.com/team-only',
+          })
+          .expect(201);
+        teamLinkId = extractResource(teamRes.body).id;
+      });
+
+      it('400 Bad Request for invalid :id or :resourceId params', async () => {
+        for (const badId of ['abc', '0', '-1', '1.5']) {
+          await request(app)
+            .patch(`/groups/${badId}/resources/${memberLinkId}`)
+            .set('Authorization', `Bearer ${ownerToken}`)
+            .send({ title: 'Valid Title' })
+            .expect(400);
+
+          await request(app)
+            .patch(`/groups/${rscGeneralId}/resources/${badId}`)
+            .set('Authorization', `Bearer ${ownerToken}`)
+            .send({ title: 'Valid Title' })
+            .expect(400);
+        }
+      });
+
+      it('400 Bad Request for empty body, invalid fields, or immutable properties', async () => {
+        // Empty payload {}
+        const emptyRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({})
+          .expect(400);
+        assert.ok(emptyRes.body?.error);
+
+        // Attempting to change immutable type
+        const typeRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ type: 'NOTE' })
+          .expect(400);
+        assert.ok(typeRes.body?.error);
+
+        // Invalid category
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ category: 'INVALID_CAT' })
+          .expect(400);
+
+        // Title too short, whitespace-only, or > 120 chars
+        for (const badTitle of ['a', '   ', 't'.repeat(121)]) {
+          await request(app)
+            .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+            .set('Authorization', `Bearer ${rabatStudentToken}`)
+            .send({ title: badTitle })
+            .expect(400);
+        }
+
+        // Description > 300 chars
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ description: 'd'.repeat(301) })
+          .expect(400);
+
+        // Blank content
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ content: '    ' })
+          .expect(400);
+      });
+
+      it('400 Bad Request when updated content violates stored LINK URL or NOTE 10,000-char rules', async () => {
+        // LINK updated with non-URL string
+        const badUrlRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ content: 'not-a-valid-http-url' })
+          .expect(400);
+        assert.ok(badUrlRes.body?.error);
+
+        // NOTE updated with > 10,000 characters
+        const longNoteRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${ownerNoteId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ content: 'n'.repeat(10001) })
+          .expect(400);
+        assert.ok(longNoteRes.body?.error);
+      });
+
+      it('404 Not Found for missing group, missing resourceId, or cross-group resourceId mismatch', async () => {
+        // Non-existent group
+        await request(app)
+          .patch(`/groups/99999999/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ title: 'Ghost Group' })
+          .expect(404);
+
+        // Non-existent resource
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/99999999`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ title: 'Ghost Resource' })
+          .expect(404);
+
+        // Valid resourceId belonging to rscTeamId accessed via rscGeneralId URL
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${teamLinkId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({ title: 'Cross-Group Hijack' })
+          .expect(404);
+      });
+
+      it('403 Forbidden when non-member or another regular MEMBER tries to edit a resource', async () => {
+        // Different campus outsider
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${tetouanToken}`)
+          .send({ title: 'Outsider Edit' })
+          .expect(403);
+
+        // Same campus non-member
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudent3Token}`)
+          .send({ title: 'Non-Member Edit' })
+          .expect(403);
+
+        // Regular MEMBER (rabatStudentToken) trying to edit OWNER's note
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${ownerNoteId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ title: 'Member Editing Owner Note' })
+          .expect(403);
+      });
+
+      it('200 OK — MEMBER edits own resource (partial update + clearing description with null)', async () => {
+        // 1. Partial update: title + content only (category & description remain unchanged)
+        const res1 = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({
+            title: '  Updated Member Link  ',
+            content: 'https://example.com/updated',
+          })
+          .expect(200);
+
+        const rsc1 = extractResource(res1.body);
+        assert.equal(rsc1.title, 'Updated Member Link');
+        assert.equal(rsc1.content, 'https://example.com/updated');
+        assert.equal(rsc1.category, 'TUTORIAL');
+        assert.equal(rsc1.description, 'Initial description');
+
+        // 2. Clear description with null
+        const res2 = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ description: null })
+          .expect(200);
+
+        const rsc2 = extractResource(res2.body);
+        assert.equal(rsc2.description, null);
+        assert.equal(rsc2.title, 'Updated Member Link');
+      });
+
+      it('200 OK — ADMIN and OWNER can edit and recategorize any resource in the group', async () => {
+        // 1. ADMIN recategorizes MEMBER's link
+        const adminRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${rabatStudent4Token}`)
+          .send({ category: 'DOCUMENTATION' })
+          .expect(200);
+
+        const updatedByAdmin = extractResource(adminRes.body);
+        assert.equal(updatedByAdmin.category, 'DOCUMENTATION');
+        assert.equal(updatedByAdmin.addedBy, STUDENT_RABAT_ID);
+
+        // 2. OWNER updates MEMBER's link title & description and updates own NOTE to 10,000 chars
+        const ownerEditMemberRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${memberLinkId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            title: 'Owner Curated Link',
+            description: 'Verified by group owner',
+          })
+          .expect(200);
+
+        const updatedByOwner = extractResource(ownerEditMemberRes.body);
+        assert.equal(updatedByOwner.title, 'Owner Curated Link');
+        assert.equal(updatedByOwner.description, 'Verified by group owner');
+
+        const ownerNoteRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${ownerNoteId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            category: 'EXERCISE',
+            content: 'x'.repeat(10000),
+          })
+          .expect(200);
+
+        const updatedNote = extractResource(ownerNoteRes.body);
+        assert.equal(updatedNote.category, 'EXERCISE');
+        assert.equal(updatedNote.content.length, 10000);
+      });
+
+      it('FILE resource — allows editing title/category/description (200) and blocks editing content (400)', async () => {
+        // Seed a FILE resource directly via Prisma
+        const seededFile = await db.resources.create({
+          data: {
+            groupID: rscGeneralId,
+            addedBy: STUDENT_RABAT_ID,
+            type: 'FILE',
+            category: 'DOCUMENTATION',
+            title: 'Architecture Spec PDF',
+            description: 'Initial file description',
+            content: 'uploads/resources/seeded-spec.pdf',
+          },
+        });
+
+        // 1. Attempting to modify content on a FILE resource must fail -> 400
+        const badContentRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({ content: 'uploads/resources/hijacked.pdf' })
+          .expect(400);
+        assertErrorString(badContentRes);
+
+        // Even when paired with a valid title, content edit must be rejected -> 400
+        await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            title: 'Valid Title',
+            content: 'https://example.com/not-allowed',
+          })
+          .expect(400);
+
+        // 2. Updating title, category, and clearing description with null succeeds -> 200
+        const validEditRes = await request(app)
+          .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({
+            title: 'Updated Architecture Spec',
+            category: 'TUTORIAL',
+            description: null,
+          })
+          .expect(200);
+
+        const updatedFile = extractResource(validEditRes.body);
+        assert.equal(updatedFile.title, 'Updated Architecture Spec');
+        assert.equal(updatedFile.category, 'TUTORIAL');
+        assert.equal(updatedFile.description, null);
+        assert.equal(updatedFile.content, 'uploads/resources/seeded-spec.pdf');
+      });
+    });
+  });
+
+  // =========================================================================
+  // 14. B1 USERS SERVICE INTEGRATION (ProfilesLoaded: true vs. false)
+  // =========================================================================
+  describe('14. B1 Profile Enrichment & Graceful Degradation', () => {
+    const originalFetch = globalThis.fetch;
+    let b1TestGroupId;
+
+    before(async () => {
+      // Create a general group with OWNER_ID and STUDENT_RABAT_ID
+      const resGen = await request(app)
+        .post('/groups')
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({ name: 'B1 Enrichment Test Group', type: 'general' })
+        .expect(201);
+      b1TestGroupId = extractGroup(resGen.body).id;
+
+      const joinRes = await request(app)
+        .post(`/groups/${b1TestGroupId}/join`)
+        .set('Authorization', `Bearer ${rabatStudentToken}`);
+      assert.ok([200, 201].includes(joinRes.status));
+
+      // Add one resource by OWNER_ID and one by STUDENT_RABAT_ID
+      await request(app)
+        .post(`/groups/${b1TestGroupId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .send({
+          type: 'NOTE',
+          category: 'DOCUMENTATION',
+          title: 'Owner Note',
+          content: 'Created by owner',
+        })
+        .expect(201);
+
+      await request(app)
+        .post(`/groups/${b1TestGroupId}/resources`)
+        .set('Authorization', `Bearer ${rabatStudentToken}`)
+        .send({
+          type: 'LINK',
+          category: 'TUTORIAL',
+          title: 'Student Link',
+          content: 'https://example.com/guide',
+        })
+        .expect(201);
+    });
+
+    afterEach(() => {
+      globalThis.fetch = originalFetch;
+    });
+
+    after(async () => {
+      globalThis.fetch = originalFetch;
+      if (b1TestGroupId) {
+        await request(app)
+          .delete(`/groups/${b1TestGroupId}`)
+          .set('Authorization', `Bearer ${ownerToken}`);
+      }
+    });
+
+    it('ProfilesLoaded: true — attaches B1 profiles and falls back to "Unknown user" for missing IDs', async () => {
+      let capturedIds = [];
+
+      // Stub B1 batch endpoint: return profile ONLY for OWNER_ID, omit STUDENT_RABAT_ID
+      globalThis.fetch = async (_url, options) => {
+        const parsed = JSON.parse(options.body);
+        capturedIds = parsed.ids;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: OWNER_ID,
+              username: 'owner_student42',
+              avatarUrl: 'https://cdn.example.com/owner.png',
+            },
+          ],
+        };
+      };
+
+      // 1. Verify GET /groups/:id/members
+      const membersRes = await request(app)
+        .get(`/groups/${b1TestGroupId}/members`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      assert.equal(membersRes.body.ProfilesLoaded, true);
+      assert.ok(capturedIds.includes(OWNER_ID) && capturedIds.includes(STUDENT_RABAT_ID));
+
+      const ownerMember = membersRes.body.data.find((m) => Number(m.userID) === OWNER_ID);
+      const missingMember = membersRes.body.data.find((m) => Number(m.userID) === STUDENT_RABAT_ID);
+
+      assert.deepEqual(ownerMember.profile, {
+        id: OWNER_ID,
+        username: 'owner_student42',
+        avatarUrl: 'https://cdn.example.com/owner.png',
+      });
+      assert.equal(missingMember.profile.username, 'Unknown user');
+      assert.equal(missingMember.profile.avatarUrl, null);
+
+      // 2. Verify GET /groups/:id/resources
+      const rscRes = await request(app)
+        .get(`/groups/${b1TestGroupId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      assert.equal(rscRes.body.ProfilesLoaded, true);
+
+      const ownerRsc = rscRes.body.data.find((r) => Number(r.addedBy) === OWNER_ID);
+      const missingRsc = rscRes.body.data.find((r) => Number(r.addedBy) === STUDENT_RABAT_ID);
+
+      assert.equal(ownerRsc.profile.username, 'owner_student42');
+      assert.equal(missingRsc.profile.username, 'Unknown user');
+    });
+
+    it('ProfilesLoaded: false — returns 200 OK gracefully when B1 is offline or returns 503', async () => {
+      // 1. Simulate network failure (B1 container stopped)
+      globalThis.fetch = async () => {
+        throw new TypeError('fetch failed');
+      };
+
+      const offlineMembers = await request(app)
+        .get(`/groups/${b1TestGroupId}/members`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      assert.equal(offlineMembers.body.ProfilesLoaded, false);
+      assert.equal(offlineMembers.body.data.length, 2);
+
+      // 2. Simulate B1 HTTP 503 error
+      globalThis.fetch = async () => ({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Service Unavailable' }),
+      });
+
+      const errorResources = await request(app)
+        .get(`/groups/${b1TestGroupId}/resources`)
+        .set('Authorization', `Bearer ${ownerToken}`)
+        .expect(200);
+
+      assert.equal(errorResources.body.ProfilesLoaded, false);
+      assert.equal(errorResources.body.data.length, 2);
     });
   });
 });

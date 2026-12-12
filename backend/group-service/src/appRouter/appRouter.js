@@ -9,7 +9,7 @@ import * as c_req from '../controller/controll_requests.js'
 import * as c_mem from '../controller/controll_members.js'
 import * as c_rsc from '../controller/controll_resources.js'
 
-import * as sch from '../ZODSchema/GroupSchema.js'
+import * as sch from '../ZODSchema/sch_groups.js'
 
 const appRouter = Router()
 
@@ -137,4 +137,18 @@ appRouter.post(
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
     c_rsc.addResource
 )
+
+/**
+ * update resource
+*/
+
+appRouter.patch(
+    '/groups/:id/resources/:resourceId',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.resourceIdSchema, 'params'),
+    validate(sch.updateResourceSchema),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.updateResources
+)
+
 export default appRouter

@@ -4,18 +4,27 @@ import AppError from "./AppError.js"
 export const APP_ERROR_CODE = 'GSP123'
 export const PRISMA_ERROR_CODE = 'P2025'
 
+export const isHttpUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export const handleError = (response, error, message) => {
-    console.error(error)
-    if (error.code === PRISMA_ERROR_CODE)
+	if (error.code === PRISMA_ERROR_CODE)
         return response.status(404).json({error: message})
-    if (error.code === APP_ERROR_CODE)
+	if (error.code === APP_ERROR_CODE)
         return response.status(error.statusCode).json({error: error.message})
+	console.error(error)
     return response.status(500).json({error: 'Unexpected error, try later...'})
 }
 
-export const fetchProfiles = async (items, idField = 'userID') => {
+export const fetchProfiles = async (authHeader, items, idField = 'userID') => {
 	if (items.length === 0) {
-		return { ProfilesLoaded: null, data: [] }
+		return { ProfilesLoaded: false, data: [] }
 	}
 
 	const ArrayIds = [...new Set(items.map(item => item[idField]))]
@@ -24,7 +33,8 @@ export const fetchProfiles = async (items, idField = 'userID') => {
 			method: "POST",
 			credentials: "include",
 			headers: {
-			  "Content-Type": "application/json"
+				"Content-Type": "application/json",
+				"authorization": authHeader
 			},
 			body: JSON.stringify({"ids": ArrayIds})
 		})

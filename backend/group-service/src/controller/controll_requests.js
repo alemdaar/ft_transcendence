@@ -72,7 +72,7 @@ export const getPendingRequest = async (req, res) => {
 		if (group.type !== 'team') {
 			return res.status(400).json({ error: 'Group type must be team !' })
 		}
-		const PendingWithProfiles = await fetchProfiles(joinTeams)
+		const PendingWithProfiles = await fetchProfiles(req.headers.authorization, joinTeams)
 		return res.status(200).json(PendingWithProfiles)
 	} catch (error) {
 		console.error(error)

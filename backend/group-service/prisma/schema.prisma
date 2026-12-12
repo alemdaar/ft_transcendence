@@ -27,7 +27,7 @@ enum RequestStatus {
 
 enum CampusName {
 	Rabat
-	Tetouan
+	Tétouan
 	Benguerir
 	Khouribga
 }
