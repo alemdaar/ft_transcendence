@@ -108,6 +108,7 @@ appRouter.patch(
     requireRole('OWNER', 'ADMIN'),
     c_req.approveTeamJoin
 )
+
 appRouter.patch(
     '/groups/:id/join-request/:requestId/reject',
     validate(sch.idParamSchema, 'params'),
@@ -119,14 +120,14 @@ appRouter.patch(
 /**
  * get resources
  */
-
 appRouter.get(
     '/groups/:id/resources',
     validate(sch.idParamSchema, 'params'),
     validate(sch.resourceQuerySchema, 'query'),
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
     c_rsc.getAllResources
-);
+)
+
 /**
  * add resource
  */
@@ -141,7 +142,6 @@ appRouter.post(
 /**
  * update resource
 */
-
 appRouter.patch(
     '/groups/:id/resources/:resourceId',
     validate(sch.idParamSchema, 'params'),
@@ -151,4 +151,25 @@ appRouter.patch(
     c_rsc.updateResources
 )
 
+/**
+ * get one resource
+ */
+appRouter.get(
+    '/groups/:id/resources/:resourceId',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.resourceIdSchema, 'params'),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.getOneResource
+)
+
+/**
+ * delete resource
+ */
+appRouter.delete(
+    '/groups/:id/resources/:resourceId',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.resourceIdSchema, 'params'),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.deleteResource
+)
 export default appRouter

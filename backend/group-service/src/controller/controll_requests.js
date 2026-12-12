@@ -5,7 +5,7 @@ import { APP_ERROR_CODE, handleError, fetchProfiles } from '../utils/utils.js'
 
 export const joinTeamGroup = async (req, res) => {
 	const GID = req.params.id;
-	const UID = Number(req.user.sub);
+	const UID = req.user.sub;
 	const UserCampus = req.user.campus;
 
 	try {
@@ -52,7 +52,7 @@ export const joinTeamGroup = async (req, res) => {
 }
 
 export const getPendingRequest = async (req, res) => {
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 	const GID = req.params.id
 	const group = req.group
 
@@ -82,7 +82,7 @@ export const getPendingRequest = async (req, res) => {
 
 export const approveTeamJoin = async (req, res) => {
 	const GID = req.params.id
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 	const requestId = req.params.requestId
 
 	try {
@@ -132,7 +132,7 @@ export const approveTeamJoin = async (req, res) => {
 
 export const rejectTeamJoin = async (req, res) => {
 	const GID = req.params.id
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 	const requestId = req.params.requestId
 	const group = req.group
 
@@ -150,6 +150,6 @@ export const rejectTeamJoin = async (req, res) => {
 		res.status(200).json({message: 'Join request rejected successfully.'})
 	} catch (error) {
 		const msg = 'Join-request not found or has already been processed.'
-		handleError(res, error, msg)
+		return handleError(res, error, msg)
 	}
 }

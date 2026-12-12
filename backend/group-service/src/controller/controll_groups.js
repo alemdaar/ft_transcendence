@@ -3,7 +3,7 @@ import { handleError } from '../utils/utils.js'
 
 export const createGroup = async (req, res)=>{
 	const {name, type, description, memberLimit} = req.body
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 	const userCampus = req.user.campus
 
 	try {
@@ -27,7 +27,6 @@ export const createGroup = async (req, res)=>{
 				ownerID: true
 			}
 		})
-		console.log("group created:\n", group)
 		res.status(201).json({message: `Groupe created`, group})
 	} catch (error) {
 		console.error(error)
@@ -61,7 +60,7 @@ export const updateGroup = async (req, res) => {
 export const deleteGroup = async (req, res) => {
 
 	const GID = req.params.id
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 
 	try {
 		const deletedGroup = await db.group.delete({
@@ -154,7 +153,7 @@ const PaginateGroups = async (conditions, page) => {
 
 export const getGroups = async (req, res) => {
 
-	const UID = Number(req.user.sub)
+	const UID = req.user.sub
 	const page = pagination(req.query.page)
 	if (page.error)
 		return res.status(400).json(page);
@@ -177,8 +176,8 @@ export const getGroups = async (req, res) => {
 			// retrieve all groups based on type and search queries
 			const GroupCondition = {
 				AND: [
-					{members: {none: {userID: Number(req.user.sub)}}},
-					{joinTeams: {none: {userID: Number(req.user.sub)}}},
+					{members: {none: {userID: req.user.sub}}},
+					{joinTeams: {none: {userID: req.user.sub}}},
 					FilterAndSearch(type, req.user.campus, search)
 				]
 			}
@@ -201,7 +200,6 @@ export const getOneGroup = async (req, res) => {
 		if (group.type === 'team' && group.campus !== userCampus) {
 			return res.status(403).json({error: `You cannot view Team groups from a different campus`})
 		}
-		console.log(group)
 		return res.status(200).json(group)
 	} catch (error) {
 		console.error(error)

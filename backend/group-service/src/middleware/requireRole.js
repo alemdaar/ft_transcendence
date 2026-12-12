@@ -27,7 +27,7 @@ const findGroupAndMember = async (GID, UID) => {
 export const requireRole = (...roles) => {
     return async (req, res, next) => {
         try {
-            const UID = Number(req.user.sub)
+            const UID = req.user.sub
             const GID = req.params.id
             const {group, membership} = await findGroupAndMember(GID, UID)
             if (!roles.includes(membership.role))

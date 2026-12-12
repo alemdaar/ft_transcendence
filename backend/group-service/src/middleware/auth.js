@@ -27,6 +27,7 @@ export const authenticate = (req, res, next) => {
       issuer: 'user-service',
       audience: 'ft-transcendence-services',
     })
+    req.user.sub = Number(req.user.sub)
     next()
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {

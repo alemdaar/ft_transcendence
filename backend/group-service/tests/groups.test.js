@@ -2018,7 +2018,6 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
       });
 
       it('FILE resource — allows editing title/category/description (200) and blocks editing content (400)', async () => {
-        // Seed a FILE resource directly via Prisma
         const seededFile = await db.resources.create({
           data: {
             groupID: rscGeneralId,
@@ -2031,7 +2030,6 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
           },
         });
 
-        // 1. Attempting to modify content on a FILE resource must fail -> 400
         const badContentRes = await request(app)
           .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
           .set('Authorization', `Bearer ${rabatStudentToken}`)
@@ -2039,7 +2037,6 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
           .expect(400);
         assertErrorString(badContentRes);
 
-        // Even when paired with a valid title, content edit must be rejected -> 400
         await request(app)
           .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
           .set('Authorization', `Bearer ${ownerToken}`)
@@ -2049,7 +2046,6 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
           })
           .expect(400);
 
-        // 2. Updating title, category, and clearing description with null succeeds -> 200
         const validEditRes = await request(app)
           .patch(`/groups/${rscGeneralId}/resources/${seededFile.id}`)
           .set('Authorization', `Bearer ${rabatStudentToken}`)
@@ -2065,6 +2061,175 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
         assert.equal(updatedFile.category, 'TUTORIAL');
         assert.equal(updatedFile.description, null);
         assert.equal(updatedFile.content, 'uploads/resources/seeded-spec.pdf');
+      });
+    });
+    describe('GET /groups/:id/resources/:resourceId — Get One Resource', () => {
+      let getRscId;
+      const originalFetch = globalThis.fetch;
+
+      before(async () => {
+        globalThis.fetch = async () => ({
+          ok: true,
+          status: 200,
+          json: async () => [
+            { id: OWNER_ID, username: 'owner_student42', avatarUrl: 'https://example.com/avatar.png' }
+          ],
+        });
+
+        const res = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: 'NOTE',
+            category: 'TUTORIAL',
+            title: 'Specific Note to Get',
+            content: 'Specific content',
+          }).expect(201);
+        getRscId = res.body.resource.id;
+      });
+
+      after(() => {
+        globalThis.fetch = originalFetch;
+      });
+
+      it('200 OK — returns the specific resource with B1 profile', async () => {
+        const res = await request(app)
+          .get(`/groups/${rscGeneralId}/resources/${getRscId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .expect(200);
+
+        assert.equal(res.body.ProfilesLoaded, true); 
+        assert.equal(res.body.data[0].id, getRscId); 
+        assert.equal(res.body.data[0].title, 'Specific Note to Get');
+        assert.ok(res.body.data[0].profile);
+        assert.equal(res.body.data[0].profile.username, 'owner_student42');
+      });
+
+      it('404 Not Found for missing resource or cross-group access', async () => {
+        await request(app)
+          .get(`/groups/${rscGeneralId}/resources/99999999`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(404);
+      });
+    });
+    // -----------------------------------------------------------------------
+    // F. DELETE /groups/:id/resources/:resourceId — Delete Resource
+    // -----------------------------------------------------------------------
+    describe('DELETE /groups/:id/resources/:resourceId — Delete Resource', () => {
+      let deleteMemberResId;
+      let deleteOwnerResId;
+      let deleteTeamResId;
+
+      before(async () => {
+        const memberRes = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .send({
+            type: 'NOTE',
+            category: 'OTHER',
+            title: 'To Be Deleted By Member',
+            content: 'Member content',
+          }).expect(201);
+        deleteMemberResId = memberRes.body.resource.id;
+
+        const ownerRes = await request(app)
+          .post(`/groups/${rscGeneralId}/resources`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .send({
+            type: 'NOTE',
+            category: 'OTHER',
+            title: 'To Be Deleted By Owner',
+            content: 'Owner content',
+          }).expect(201);
+        deleteOwnerResId = ownerRes.body.resource.id;
+
+        const teamRes = await request(app)
+          .post(`/groups/${rscTeamId}/resources`)
+          .set('Authorization', `Bearer ${rabatStudent2Token}`)
+          .send({
+            type: 'LINK',
+            category: 'TUTORIAL',
+            title: 'Team Resource to Delete',
+            content: 'https://example.com/team-del',
+          }).expect(201);
+        deleteTeamResId = teamRes.body.resource.id;
+      });
+
+      it('400 Bad Request for invalid :id or :resourceId params', async () => {
+        for (const badId of ['abc', '0', '-1', '1.5']) {
+          await request(app)
+            .delete(`/groups/${badId}/resources/${deleteMemberResId}`)
+            .set('Authorization', `Bearer ${ownerToken}`)
+            .expect(400);
+
+          await request(app)
+            .delete(`/groups/${rscGeneralId}/resources/${badId}`)
+            .set('Authorization', `Bearer ${ownerToken}`)
+            .expect(400);
+        }
+      });
+
+      it('404 Not Found for missing group, missing resourceId, or cross-group mismatch', async () => {
+        // Missing group
+        await request(app)
+          .delete(`/groups/99999999/resources/${deleteMemberResId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(404);
+
+        // Missing resource
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/99999999`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(404);
+
+        // Cross-group (resource belongs to team, but trying to delete via general group)
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/${deleteTeamResId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(404);
+      });
+
+      it('403 Forbidden when non-member or another regular MEMBER tries to delete', async () => {
+        // Outsider
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/${deleteMemberResId}`)
+          .set('Authorization', `Bearer ${tetouanToken}`)
+          .expect(403);
+
+        // Regular MEMBER trying to delete OWNER's resource
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/${deleteOwnerResId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .expect(403);
+      });
+
+      it('200 OK — MEMBER deletes own resource', async () => {
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/${deleteMemberResId}`)
+          .set('Authorization', `Bearer ${rabatStudentToken}`)
+          .expect(200);
+
+        // Verify it's gone from DB
+        const checkDb = await db.resources.findUnique({ where: { id: deleteMemberResId } });
+        assert.equal(checkDb, null);
+      });
+
+      it('200 OK — OWNER deletes MEMBER resource (Moderation)', async () => {
+        // Using the resource created by rabatStudent2Token in rscTeamId
+        await request(app)
+          .delete(`/groups/${rscTeamId}/resources/${deleteTeamResId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(200);
+
+        const checkDb = await db.resources.findUnique({ where: { id: deleteTeamResId } });
+        assert.equal(checkDb, null);
+      });
+
+      it('200 OK — OWNER deletes their own resource', async () => {
+        await request(app)
+          .delete(`/groups/${rscGeneralId}/resources/${deleteOwnerResId}`)
+          .set('Authorization', `Bearer ${ownerToken}`)
+          .expect(200);
       });
     });
   });
