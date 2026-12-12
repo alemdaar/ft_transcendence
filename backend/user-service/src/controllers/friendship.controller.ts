@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { friendRequestSchema, friendshipIdSchema } from "../schema/friendship.schema";
-import { sendFriendRequest, acceptFriendRequest } from "../services/friendship.service";
+import { sendFriendRequest, acceptFriendRequest, declineFriendRequest,
+    cancelFriendRequest, removeFriend } from "../services/friendship.service";
 
 export async function createFriendRequest(req: Request, res: Response) {
     const result = friendRequestSchema.safeParse(req.body);
@@ -32,4 +33,49 @@ export async function acceptRequest(req: Request, res: Response) {
     const friendship = await acceptFriendRequest(result.data, userId);
 
     return res.status(200).json({ friendship });
+}
+
+export async function declineRequest(req: Request, res: Response) {
+    const result = friendshipIdSchema.safeParse(req.params.id);
+
+    if (!result.success)
+        return res.status(400).json({
+            error: "Invalid friendship ID"
+        });
+
+    const userId = res.locals.user.id;
+
+    await declineFriendRequest(result.data, userId);
+
+    return res.status(204).send();
+}
+
+export async function cancelRequest(req: Request, res: Response) {
+    const result = friendshipIdSchema.safeParse(req.params.id);
+
+    if (!result.success)
+        return res.status(400).json({
+            error: "Invalid friendship ID"
+        });
+
+    const userId = res.locals.user.id;
+
+    await cancelFriendRequest(result.data, userId);
+
+    return res.status(204).send();
+}
+
+export async function deleteFriend(req: Request, res: Response) {
+    const result = friendshipIdSchema.safeParse(req.params.id);
+
+    if (!result.success)
+        return res.status(400).json({
+            error: "Invalid friendship ID"
+        });
+
+    const userId = res.locals.user.id;
+
+    await removeFriend(result.data, userId);
+
+    return res.status(204).send();
 }

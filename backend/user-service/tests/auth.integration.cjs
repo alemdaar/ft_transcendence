@@ -1089,4 +1089,226 @@ test("PostgreSQL authentication integration", async t => {
         })).status, 404);
     });
 
+    await t.test("only the receiver can decline a pending friend request", async () => {
+        const sender = await create("declinesender");
+        const receiver = await create("declinereceiver");
+        await create("declineoutsider");
+
+        const senderCookie = await loginAs("declinesender");
+        const receiverCookie = await loginAs("declinereceiver");
+        const outsiderCookie = await loginAs("declineoutsider");
+
+        const created = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(created.status, 201);
+
+        const id = created.data.friendship.id;
+        const endpoint = `/friends/requests/${id}/decline`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE"
+        })).status, 401);
+
+        // Sender
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 404);
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: outsiderCookie
+        })).status, 404);
+
+        // Invalid ID
+        assert.equal((await request("/friends/requests/abc/decline", {
+            method: "DELETE",
+            cookie: receiverCookie
+        })).status, 400);
+
+        // Receiver declines
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: receiverCookie
+        })).status, 204);
+
+        // Verify deletion in database
+        assert.equal(await prisma.friendship.findUnique({
+            where: { id }
+        }), null);
+
+        // Already deleted
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: receiverCookie
+        })).status, 404);
+
+        // Send another request after decline
+        assert.equal((await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        })).status, 201);
+    });
+
+    await t.test("only the sender can cancel a pending friend request", async () => {
+        const sender = await create("cancelsender");
+        const receiver = await create("cancelreceiver");
+        await create("canceloutsider");
+
+        const senderCookie = await loginAs("cancelsender");
+        const receiverCookie = await loginAs("cancelreceiver");
+        const outsiderCookie = await loginAs("canceloutsider");
+
+        const created = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(created.status, 201);
+
+        const id = created.data.friendship.id;
+        const endpoint = `/friends/requests/${id}/cancel`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE"
+        })).status, 401);
+
+        // Receiver
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: receiverCookie
+        })).status, 404);
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: outsiderCookie
+        })).status, 404);
+
+        // Invalid ID
+        assert.equal((await request("/friends/requests/abc/cancel", {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 400);
+
+        // Sender cancels
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 204);
+
+        // Verify deletion
+        assert.equal(await prisma.friendship.findUnique({
+            where: { id }
+        }), null);
+
+        // Already deleted
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 404);
+
+        // Create another request
+        const second = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(second.status, 201);
+
+        const secondId = second.data.friendship.id;
+
+        // Accept the request
+        assert.equal((await request(`/friends/requests/${secondId}/accept`, {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 200);
+
+        // Cannot cancel an accepted friendship
+        assert.equal((await request(`/friends/requests/${secondId}/cancel`, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 404);
+    });
+
+    await t.test("only friends can remove an accepted friendship", async () => {
+        const sender = await create("removesender");
+        const receiver = await create("removereceiver");
+        await create("removeoutsider");
+
+        const senderCookie = await loginAs("removesender");
+        const receiverCookie = await loginAs("removereceiver");
+        const outsiderCookie = await loginAs("removeoutsider");
+
+        const created = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(created.status, 201);
+
+        const id = created.data.friendship.id;
+        const endpoint = `/friends/${id}`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE"
+        })).status, 401);
+
+        // Cannot remove a pending friendship
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 404);
+
+        // Accept the request
+        assert.equal((await request(`/friends/requests/${id}/accept`, {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 200);
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: outsiderCookie
+        })).status, 404);
+
+        // Sender removes friendship
+        assert.equal((await request(endpoint, {
+            method: "DELETE",
+            cookie: senderCookie
+        })).status, 204);
+
+        // Verify deletion
+        assert.equal(await prisma.friendship.findUnique({
+            where: { id }
+        }), null);
+
+        // Create another friendship
+        const second = await request("/friends/requests", {
+            cookie: senderCookie,
+            body: { receiverId: receiver.id }
+        });
+
+        assert.equal(second.status, 201);
+
+        const secondId = second.data.friendship.id;
+
+        assert.equal((await request(`/friends/requests/${secondId}/accept`, {
+            method: "PATCH",
+            cookie: receiverCookie
+        })).status, 200);
+
+        // Receiver can also remove friendship
+        assert.equal((await request(`/friends/${secondId}`, {
+            method: "DELETE",
+            cookie: receiverCookie
+        })).status, 204);
+    });
 });
