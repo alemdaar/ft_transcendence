@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { prisma } from "../lib/prisma";
-import { studentEmailSchema } from "../schema/auth.schema";
+import { emailAddressSchema } from "../schema/auth.schema";
 import { HttpError } from "../lib/http-error";
 
 const ipLimit = (limit: number, minutes = 15) => rateLimit({
@@ -20,8 +20,10 @@ export const oauthRateLimit = ipLimit(30);
 
 // Atomic PostgreSQL counters apply across IPs, restarts and service instances.
 export function accountRateLimit(scope: string, limit: number, minutes: number) {
-    return async (req: Request, _res: Response, next: NextFunction) => {
-        const email = studentEmailSchema.safeParse(req.body?.email);
+    return async (req: Request, res: Response, next: NextFunction) => {
+        const email = emailAddressSchema.safeParse(
+            res.locals.user?.email ?? req.body?.email
+        );
         if (!email.success) return next();
         const key = crypto.createHash("sha256").update(`${scope}:${email.data}`).digest("hex");
         const now = new Date();

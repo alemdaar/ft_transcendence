@@ -3,11 +3,9 @@ import argon2 from "argon2";
 import crypto from "node:crypto";
 import { generateAccessToken } from "../services/jwt.service";
 import { registerSchema, verifyEmailSchema, loginSchema, emailSchema } from "../schema/auth.schema";
-import {
-    deliverRegistrationCode, findPendingRegistration, completeRegistration,
-    findUserByEmail, findOrCreate42User, publicUser
-} from "../services/auth.service";
-import { get42UserByLogin, fetch42, parse42Profile, read42Json } from "../services/fortytwo.service";
+import { deliverRegistrationCode, findUserByEmail, findOrCreate42User, publicUser,
+    verifyRegistrationEmail, completeRegistration} from "../services/auth.service";
+import { fetch42, parse42Profile, read42Json } from "../services/fortytwo.service";
 import { HttpError } from "../lib/http-error";
 import { saveSession, signIn, destroySession } from "../lib/session";
 import { frontendUrl } from "../config/runtime";
@@ -30,15 +28,43 @@ export async function resendVerificationCode(req: Request, res: Response) {
 
 export async function verifyEmail(req: Request, res: Response) {
     const result = verifyEmailSchema.safeParse(req.body);
-    if (!result.success) return res.status(400).json({ error: "Invalid verification data", details: result.error.issues });
+
+    if (!result.success)
+        return res.status(400).json({ error: "Invalid verification data" });
+
     const { email, code } = result.data;
-    const pending = await findPendingRegistration(email);
-    if (!pending) throw new HttpError(404, "Pending registration not found");
-    if (pending.expiresAt <= new Date()) throw new HttpError(400, "Verification code expired. Please request a new code.");
-    if (pending.code !== code) throw new HttpError(400, "Invalid verification code");
-    const profile = await get42UserByLogin(email.split("@")[0]!);
-    const user = await completeRegistration(pending, profile);
-    return res.status(201).json({ message: "Registration completed successfully", user: publicUser(user) });
+
+    const clientId = process.env.FORTYTWO_CLIENT_ID;
+    const redirectUri = process.env.FORTYTWO_REDIRECT_URI;
+
+    if (!clientId || !redirectUri)
+        throw new HttpError(503, "42 OAuth is not configured");
+
+    const pending = await verifyRegistrationEmail(email, code);
+
+    const state = crypto.randomBytes(32).toString("hex");
+
+    req.session.oauthRegistration = {
+        id: pending.id,
+        email: pending.email,
+        verifiedAt: pending.emailVerifiedAt!.getTime()
+    };
+
+    req.session.oauthState = state;
+
+    await saveSession(req);
+
+    const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        state
+    });
+
+    return res.status(200).json({
+        message: "Email verified successfully",
+        authorizationUrl: `https://api.intra.42.fr/oauth/authorize?${params.toString()}`
+    });
 }
 
 export async function authorize42(req: Request, res: Response) {
@@ -46,8 +72,8 @@ export async function authorize42(req: Request, res: Response) {
     const redirectUri = process.env.FORTYTWO_REDIRECT_URI;
     if (!clientId || !redirectUri) throw new HttpError(503, "42 OAuth is not configured");
     const state = crypto.randomBytes(32).toString("hex");
+    delete req.session.oauthRegistration;
     req.session.oauthState = state;
-    req.session.oauthStateExpiresAt = Date.now() + 600000;
     await saveSession(req);
     const params = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", state });
     return res.redirect(`https://api.intra.42.fr/oauth/authorize?${params.toString()}`);
@@ -56,12 +82,14 @@ export async function authorize42(req: Request, res: Response) {
 export async function callback42(req: Request, res: Response) {
     const { code, state } = req.query;
     const expectedState = req.session.oauthState;
-    const stateExpiresAt = req.session.oauthStateExpiresAt;
-    if (typeof state !== "string" || !expectedState || !stateExpiresAt || state !== expectedState || Date.now() >= stateExpiresAt) {
-        throw new HttpError(400, "Invalid or expired OAuth state");
+    if (typeof state !== "string" || !expectedState || state !== expectedState) {
+        throw new HttpError(400, "Invalid OAuth state");
     }
+    const registration = req.session.oauthRegistration;
+
+    delete req.session.oauthRegistration;
     delete req.session.oauthState;
-    delete req.session.oauthStateExpiresAt;
+
     await saveSession(req);
     if (typeof code !== "string" || !code) throw new HttpError(400, "Missing authorization code");
     const clientId = process.env.FORTYTWO_CLIENT_ID;
@@ -79,7 +107,9 @@ export async function callback42(req: Request, res: Response) {
     if (!profileResponse.ok) throw new HttpError(502, "Failed to retrieve 42 profile");
     const profile = parse42Profile(await read42Json(profileResponse));
     if (!profile.email.toLowerCase().endsWith("@student.1337.ma")) throw new HttpError(403, "Only 1337 student accounts are allowed");
-    const user = await findOrCreate42User(profile);
+    const user = registration
+        ? await completeRegistration(registration, profile)
+        : await findOrCreate42User(profile);
     await signIn(req, user, "42");
     return res.redirect(302, frontendUrl.href);
 }
@@ -106,5 +136,5 @@ export async function logout(req: Request, res: Response) {
 
 export function issueAccessToken(_req: Request, res: Response) {
     const user = res.locals.user as User;
-    return res.status(200).json({ accessToken: generateAccessToken(user.id, user.authVersion, user.campus), tokenType: "Bearer", expiresIn: 900 });
+    return res.status(200).json({ accessToken: generateAccessToken(user.id, user.authVersion, user.campus), tokenType: "Bearer", expiresIn: 120 });
 }

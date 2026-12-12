@@ -1,88 +1,513 @@
-# User service
 
-Express/TypeScript authentication and account API backed by PostgreSQL and Prisma. Supports 1337 student email registration, password login, 42 OAuth, database sessions, and short-lived JWTs.
+# User Service (B1) — ft_transcendence
 
-## Run locally
+The User Service handles authentication, account management, user profiles and user lookup for other microservices.
 
-Use Node.js 22.12+ (the Docker image uses Node.js 24) and PostgreSQL 17. Start PostgreSQL with the root project's Compose configuration, then run these commands in `backend/user-service`:
+## Technology Stack
 
-```sh
+- Node.js, TypeScript, Express
+- PostgreSQL, Prisma
+- Express Session, JWT
+- Argon2, Zod
+- Nodemailer
+- Multer, Sharp
+- 42 OAuth 2.0
+
+## Local Setup
+
+Requirements: Node.js 22.12+, PostgreSQL 17, Docker, Gmail app password and 42 API credentials.
+
+From the project root, configure the database environment variables and start PostgreSQL:
+
+```bash
+docker compose up -d postgres
+```
+
+Then:
+
+```bash
+cd backend/user-service
 npm ci
-cp .env.example .env
-# Fill in DATABASE_URL, independent random secrets, Gmail app password and 42 credentials.
+test -f .env || cp .env.example .env
+```
+
+Configure `.env`, then run:
+
+```bash
 npm run prisma:generate
 npm run db:deploy
 npm run dev
 ```
 
-`db:deploy` applies migrations to the database selected by `DATABASE_URL`. It also creates `user_sessions`; the application does not create tables automatically. Existing sessions are invalidated by the security upgrade; users must sign in again. `npm run build` and `npm start` run the compiled service.
+The service runs on `http://localhost:3001` by default.
 
-The frontend already proxies `/auth` through Vite. Set the registered 42 redirect URI to `http://localhost:5173/auth/42/callback` so the browser uses the same host for the OAuth session cookie. `FRONTEND_URL` controls the successful OAuth redirect and allowed frontend origin. Production requires HTTPS for session cookies (`NODE_ENV=production`). Route `/auth` through your frontend's public origin. Cross-origin credential sharing is not configured.
+## Environment Variables
 
-`PORT` defaults to 3001. `TRUST_PROXY` defaults to disabled; set exact trusted proxy IPs/CIDRs (for example `loopback` for a local proxy). Do not expose a backend through untrusted alternate proxy paths. Generate secrets with `openssl rand -hex 32` and use a different value for each secret.
+| Variable | Description |
+| --- | --- |
+| DATABASE_URL | PostgreSQL connection URL |
+| SESSION_SECRET | Session signing secret |
+| JWT_SECRET | JWT signing secret |
+| SMTP_USER | Gmail address |
+| SMTP_PASS | Gmail app password |
+| FORTYTWO_CLIENT_ID | 42 application ID |
+| FORTYTWO_CLIENT_SECRET | 42 application secret |
+| FORTYTWO_REDIRECT_URI | Registered OAuth callback URL |
+| FRONTEND_URL | Frontend URL |
+| PORT | Server port (default: 3001) |
+| NODE_ENV | Application environment |
+| TRUST_PROXY | Trusted proxy addresses |
+| AVATAR_UPLOAD_DIR | Optional avatar storage directory |
+| TEST_DATABASE_URL | Optional integration test database connection |
 
-## API
+Generate independent session and JWT secrets:
 
-Requests with bodies use `Content-Type: application/json`. Existing registration field names and response shapes are retained. Emails are trimmed and lowercased; only `@student.1337.ma` is accepted.
+```bash
+openssl rand -hex 32
+```
 
-| Method | Endpoint | Authentication / body |
+Both secrets must contain at least 32 characters.
+
+Never commit `.env` or expose backend secrets to the frontend.
+
+## API Reference
+
+JSON requests use `Content-Type: application/json` with a maximum body size of 16 KiB.
+
+| Method | Endpoint | Authentication | Body |
+| --- | --- | --- | --- |
+| POST | `/auth/register` | None | `{email, password, confirmpassword}` |
+| POST | `/auth/verify-email` | None | `{email, code}` |
+| POST | `/auth/resend-code` | None | `{email}` |
+| POST | `/auth/login` | None | `{email, password}` |
+| GET | `/auth/me` | Session or JWT | None |
+| PATCH | `/auth/me` | Session | `{displayname?, location?, avatarUrl?}` |
+| POST | `/auth/me/avatar` | Session | Multipart file: `avatar` |
+| GET | `/auth/avatars/:filename` | Public | None |
+| POST | `/auth/logout` | Session | None |
+| POST | `/auth/token` | Session | None |
+| POST | `/auth/change-password` | Session | `{currentPassword, password, confirmpassword}` |
+| POST | `/auth/forgot-password` | None | `{email}` |
+| POST | `/auth/reset-password` | None | `{token, password, confirmpassword}` |
+| DELETE | `/auth/me` | Session | `{confirmation, currentPassword?}` |
+| GET | `/auth/42` | None | None |
+| GET | `/auth/42/callback` | OAuth state | Query: `code`, `state` |
+| POST | `/users/batch` | Session or JWT | `{ids: [...]}` |
+
+## Endpoint Behavior
+
+### Registration
+
+- Any valid email address is accepted.
+- Emails are trimmed and lowercased.
+- Passwords must contain 8–128 characters.
+- Password confirmation must match.
+- `/auth/register` returns `201` and sends a six-digit verification code.
+- Verification codes expire after 5 minutes.
+- Registration and resend share a 60-second cooldown.
+- An active pending registration cannot be overwritten.
+- `/auth/verify-email` verifies email ownership and returns `200` with an `authorizationUrl`.
+- The frontend must redirect the user to this URL to authenticate through 42 OAuth.
+- The user has 10 minutes after email verification to complete 42 authentication.
+- The backend retrieves the authenticated 42 profile using `/v2/me` and checks 1337 student eligibility.
+- The account is created only after successful email and 42 verification.
+- The verified personal email is stored alongside the user's 42 identity.
+- Successful registration automatically creates an authenticated session and redirects to the frontend.
+- Users can subsequently log in using either their verified email and password or 42 OAuth.
+
+### Login and Logout
+
+`POST /auth/login` returns:
+
+```json
+{
+    "message": "Login successful",
+    "user": {}
+}
+```
+
+The `user` field contains the public user object described below.
+
+Successful login creates a session and sets the `ft.sid` cookie.
+
+Logout destroys the current session and clears its cookie. Previously issued JWTs remain valid until expiration unless account-wide revocation is enforced.
+
+### User Profile
+
+`GET /auth/me` returns the authenticated user's profile.
+
+Example public user object:
+
+```json
+{
+    "id": 15,
+    "email": "student@student.1337.ma",
+    "username": "student",
+    "intraId": 123456,
+    "avatarUrl": null,
+    "campus": "Tétouan",
+    "points": 0,
+    "displayname": "Student Name",
+    "location": null
+}
+```
+
+Profile retrieval and updates return this object inside `{user: ...}`.
+
+`PATCH /auth/me` accepts:
+
+- `displayname`: 1–80 characters.
+- `location`: up to 80 characters or null.
+- `avatarUrl`: HTTPS URL up to 2048 characters or null.
+
+At least one field is required. Identity fields, campus and points cannot be modified.
+
+### Avatar Upload
+
+`POST /auth/me/avatar` accepts `multipart/form-data`:
+
+- File field: `avatar`
+- Maximum size: 3 MiB
+- Maximum files: 1
+- Formats: JPEG, PNG, WebP
+- Maximum input pixels: 20 million
+- Output: 512 × 512 WebP, quality 80
+
+Returns `200` with `{user: ...}`.
+
+Uploaded images are served publicly through `/auth/avatars/:filename`.
+
+The database stores the image URL, while the actual file is stored in `uploads/avatars/` by default.
+
+Previous local avatars are removed on a best-effort basis after successful replacement.
+
+### Password Management
+
+`POST /auth/change-password` verifies the current password before updating it.
+
+`POST /auth/forgot-password` sends a password reset link:
+
+```text
+http://localhost:5173/reset-password?token=<token>
+```
+
+The reset token is:
+
+- 64 lowercase hexadecimal characters.
+- Valid for 15 minutes.
+- Stored as a SHA-256 hash.
+- Single-use.
+
+Password recovery requests have a 60-second cooldown. Unknown accounts and requests within cooldown receive the same generic success response.
+
+The frontend extracts the token from the URL and submits it with the new password to `/auth/reset-password`.
+
+Password changes and resets invalidate previous authentication versions and require the user to log in again.
+
+OAuth-only accounts can establish a password through password recovery.
+
+### Account Deletion
+
+`DELETE /auth/me` requires:
+
+```json
+{
+    "confirmation": "DELETE",
+    "currentPassword": "ExamplePassword123"
+}
+```
+
+OAuth-only accounts without a password must have authenticated through 42 within the previous 10 minutes. They do not need to provide `currentPassword`.
+
+Deletion removes the account, associated sessions, pending registration and reset records, and attempts to remove its local avatar.
+
+Other microservices must manage their own related data.
+
+### 42 OAuth
+
+Start OAuth through browser navigation:
+
+```javascript
+window.location.href = "/auth/42";
+```
+
+The backend validates a session-bound OAuth state, retrieves the 42 profile, finds or creates the local account and establishes a session.
+
+Local callback URL:
+
+```text
+http://localhost:5173/auth/42/callback
+```
+
+The registered 42 redirect URI must match `FORTYTWO_REDIRECT_URI`.
+
+After successful authentication, the backend redirects to `FRONTEND_URL`.
+
+Existing accounts are identified by their unique Intra ID,
+regardless of their registered email address.
+
+### Batch User Lookup (B2/B3)
+
+`POST /users/batch`
+
+Request:
+
+```json
+{
+    "ids": [12, 25, 38]
+}
+```
+
+Response:
+
+```json
+[
+    {
+        "id": 12,
+        "username": "student12",
+        "avatarUrl": null
+    },
+    {
+        "id": 25,
+        "username": "student25",
+        "avatarUrl": "https://example.com/avatar.jpg"
+    }
+]
+```
+
+- Returns a JSON array, not a wrapped object.
+- IDs are local user IDs, not Intra IDs.
+- Accepts positive 32-bit integers.
+- Unknown IDs are omitted.
+- Duplicate IDs are returned once.
+- First-occurrence order is preserved.
+- Empty arrays are accepted.
+- No explicit array-length limit; the 16 KiB JSON limit applies.
+
+Calling services must enforce their own authorization rules.
+
+## Session Authentication
+
+- Cookie: `ft.sid`
+- Storage: PostgreSQL
+- Lifetime: 7 days, rolling expiration
+- HTTP-only: enabled
+- SameSite: Lax
+- Secure: enabled in production
+
+Session IDs are regenerated after successful authentication.
+
+Frontend requests requiring a session should include:
+
+```javascript
+credentials: "include"
+```
+
+## JWT Authentication
+
+Request a JWT using an authenticated session:
+
+```http
+POST /auth/token
+```
+
+Response:
+
+```json
+{
+    "accessToken": "<JWT>",
+    "tokenType": "Bearer",
+    "expiresIn": 120
+}
+```
+
+JWT configuration:
+
+| Property | Value |
+| --- | --- |
+| Algorithm | HS256 |
+| Issuer | user-service |
+| Audience | ft-transcendence-services |
+| Expiration | 120 seconds |
+
+Example decoded payload:
+
+```json
+{
+    "sub": "15",
+    "version": 0,
+    "campus": "Tétouan",
+    "iat": 1796000000,
+    "exp": 1796000120,
+    "iss": "user-service",
+    "aud": "ft-transcendence-services"
+}
+```
+
+Send the token to other services using:
+
+```http
+Authorization: Bearer <accessToken>
+```
+
+There is no separate refresh token. Request a new JWT through `/auth/token` when necessary.
+
+### Authentication Middlewares
+
+- `requireAuth`: accepts a session or Bearer JWT. Bearer authentication takes priority when an Authorization header is provided.
+- `requireSession`: accepts only session authentication.
+
+Other microservices must verify the JWT signature, algorithm, issuer, audience, expiration and identity claims.
+
+To check account existence and authentication version, call `GET /auth/me` with the Bearer token.
+
+Signature verification alone does not enforce revocation.
+
+HS256 secrets must only be shared with trusted backend services because any holder can sign tokens.
+
+## Authentication Error Codes
+
+All the following middleware errors return HTTP `401`.
+
+| Code | Meaning |
+| --- | --- |
+| NOT_AUTHENTICATED | Missing authentication |
+| TOKEN_INVALID | Invalid or malformed JWT |
+| TOKEN_EXPIRED | Expired JWT |
+| TOKEN_REVOKED | Invalidated JWT |
+| SESSION_REVOKED | Invalidated session |
+
+Example:
+
+```json
+{
+    "error": "Access token expired",
+    "code": "TOKEN_EXPIRED"
+}
+```
+
+On token expiration, request a new JWT using the session. If token issuance returns `401`, require login again.
+
+Other errors generally return:
+
+```json
+{
+    "error": "Error description"
+}
+```
+
+Validation errors may include `details`. Account rate-limit and verification cooldown errors include `retryAfter` in seconds and the `Retry-After` header.
+
+## Rate Limits
+
+| Endpoint | Per IP | Per Email |
 | --- | --- | --- |
-| POST | `/auth/register` | `{email, password, confirmpassword}` |
-| POST | `/auth/verify-email` | `{email, code}`; six-digit code, five-minute expiry |
-| POST | `/auth/resend-code` | `{email}`; 60-second cooldown |
-| POST | `/auth/login` | `{email, password}`; sets `ft.sid` cookie |
-| GET | `/auth/42` | Starts 42 OAuth |
-| GET | `/auth/42/callback` | 42 callback with code and session-bound state |
-| GET | `/auth/me` | Session cookie or `Authorization: Bearer <token>` |
-| PATCH | `/auth/me` | Session; one or more of `{displayname, location, avatarUrl}` |
-| POST | `/auth/logout` | Session; destroys current session |
-| POST | `/auth/token` | Session; returns a JWT valid for 900 seconds |
-| POST | `/auth/change-password` | Session; `{currentPassword, password, confirmpassword}` |
-| POST | `/auth/forgot-password` | `{email}`; generic response for unknown accounts |
-| POST | `/auth/reset-password` | `{token, password, confirmpassword}` |
-| DELETE | `/auth/me` | Session; `{confirmation: "DELETE", currentPassword}` |
+| register | 5/15min | 5/15min |
+| verify-email | 10/5min | 10/5min |
+| resend-code | 3/15min | 3/15min |
+| login | 10/15min | 10/15min |
+| forgot-password | 5/15min | 3/15min |
+| reset-password | 5/15min | — |
+| change-password | 10/15min | — |
+| delete account | 10/15min | — |
+| 42 OAuth | 30/15min | — |
 
-Profile edits accept display names of 1–80 characters, locations up to 80 characters or `null`, and HTTPS avatar URLs up to 2048 characters or `null`. Identity fields, campus and points cannot be changed through this API.
+Shared IP limits:
 
-A local account needs its current password for deletion. An OAuth-only account needs a 42 sign-in within the last ten minutes and `{confirmation: "DELETE"}`. OAuth-only users can establish a local password using the email reset flow. The service deletes its own account data; other services must handle their own related data when those integrations are implemented.
+- Forgot-password and reset-password.
+- Change-password and account deletion.
+- OAuth authorization and callback.
 
-Reset emails currently contain a token to submit to `/auth/reset-password`. Tokens expire after 15 minutes and are stored only as SHA-256 hashes. A frontend reset form can accept this token; the frontend account-management screens are not part of this backend change.
+Account-based limits are stored in PostgreSQL.
 
-## Authentication behavior
+## Frontend Integration
 
-- Passwords are hashed with Argon2. Session IDs regenerate after login, and cookies are HTTP-only, SameSite=Lax, and secure in production.
-- Registration cannot overwrite an active pending password. Use verification/resend, or restart registration after the five-minute code expiry.
-- Registration/resend share a database lock and cooldown. Verification rechecks and consumes the exact unexpired registration in the same transaction as user creation.
-- Email delivery runs inside the transaction with bounded SMTP timeouts. A delivery failure rolls back the new code/token. SMTP acceptance and database commit cannot be atomic: if commit fails after SMTP accepts a message, a retry may still be necessary.
-- IP limits supplement persistent, atomic PostgreSQL limits per normalized email. Account limits apply to register (5/15min), login (10/15min), verification (10/5min), resend (3/15min), and reset requests (3/15min). Resending does not reset verification limits. `429` cooldown responses include `Retry-After` and `retryAfter`.
-- Password changes/resets increment the user's authentication version, revoking all previous sessions and JWTs. Account deletion removes reset tokens and sessions. Old sessions/JWTs are rejected when the account no longer exists.
-- JWTs use HS256, issuer `user-service`, audience `ft-transcendence-services`, `sub` containing the local user ID as a string, `campus` containing the stored campus name, and `version` containing the user's authentication version. Campus must be a non-empty string; tokens issued before the campus claim was added must be reissued through `/auth/token`. Other services must validate these fields and check account/version validity (for example with bearer-authenticated `/auth/me`) to honor revocation. Signature validation alone does not provide revocation.
-- Logout destroys the current session. Previously issued JWTs remain valid until expiry or an account-wide revocation.
-- Cross-site mutation requests are rejected by origin checks; browsers use the same-origin proxy. API clients without an Origin header may authenticate using their cookie.
-- Expired rate limits/reset tokens and pending registrations older than an additional 24 hours are cleaned every five minutes.
+The current Vite configuration proxies `/auth` to port 3001.
 
-## Checks
+If the frontend needs `/users/batch`, also configure a `/users` proxy.
 
-```sh
+Use same-origin requests. Cross-origin credential sharing is not configured.
+
+For avatar uploads, use `FormData`:
+
+```javascript
+const body = new FormData();
+
+body.append("avatar", selectedFile);
+
+await fetch("/auth/me/avatar", {
+    method: "POST",
+    credentials: "include",
+    body
+});
+```
+
+Do not manually set the multipart Content-Type header.
+
+The frontend must implement the password reset page, extract its token and submit the new password. Do not expose reset tokens to logs or analytics.
+
+## Security and Storage
+
+- Passwords are hashed using Argon2.
+- Password hashes and authentication versions are excluded from profile responses.
+- Password changes and resets increment `authVersion`.
+- Sensitive account operations use database transactions and advisory locks.
+- Cross-site mutation requests identified by origin checks are rejected.
+- Expired rate limits, reset tokens and old pending registrations are cleaned every five minutes.
+- Email delivery failure rolls back the corresponding code or token update, although SMTP delivery and database commits are not fully atomic.
+- Uploaded avatars are stored on disk; their URLs are stored in PostgreSQL.
+
+## Testing
+
+```bash
 npm run build
 npm test
 npm run test:integration
 ```
 
-Integration tests need a reachable PostgreSQL account with `CREATEDB` permission, using `TEST_DATABASE_URL` or falling back to `DATABASE_URL`. They create a randomly named temporary database, apply all migration SQL there, test real HTTP/session/database behavior and concurrency, and drop only that database. Email and 42 responses are stubbed; no real emails or OAuth exchanges occur. Never point these tests at a connection pool that prevents database creation.
+Integration tests require PostgreSQL with `CREATEDB` permission.
 
-For expanded TAP output, run `node --require tsx/cjs tests/auth.integration.cjs` directly.
+They use `TEST_DATABASE_URL` or `DATABASE_URL`, create an isolated temporary database and remove it afterward.
+
+SMTP and 42 API responses are mocked.
 
 ## Docker
 
-Apply migrations before starting the runtime image. From this directory:
+From `backend/user-service`:
 
-```sh
+```bash
 docker build --target build -t user-service-migrations .
-# DATABASE_URL must be reachable from the container. Attach the PostgreSQL Docker network as needed.
-docker run --rm --env-file .env user-service-migrations npm run db:deploy
+
+docker run --rm --env-file .env \
+    user-service-migrations npm run db:deploy
+
 docker build -t user-service .
-docker run --rm --env-file .env -p 3001:3001 user-service
 ```
 
-The runtime image runs as the node user and contains compiled code and production dependencies. It excludes `.env`, source credentials, local dependencies and tests. Configure HTTPS termination, proxy trust, and container networking in your deployment. The root Compose file currently starts PostgreSQL only.
+Run with persistent avatar storage:
+
+```bash
+docker run --rm \
+    --env-file .env \
+    -e NODE_ENV=production \
+    -e AVATAR_UPLOAD_DIR=/app/avatar-data \
+    --mount type=bind,source=/path/to/avatars,target=/app/avatar-data \
+    -p 3001:3001 \
+    user-service
+```
+
+Create the host avatar directory and ensure it is writable by the container's `node` user.
+
+Configure database networking, HTTPS termination and trusted proxy addresses before deployment.
+
+The root Compose configuration currently starts PostgreSQL only.
+
+## Known Limitations
+
+- Avatar storage requires a writable persistent directory.
+- Multi-instance deployments require shared avatar storage.
+- Concurrent avatar replacements or failed cleanup may leave unused files.
+- Avatar uploads have no dedicated rate limiter.
+- Uploaded avatars are publicly accessible.
+- Logout does not immediately revoke previously issued JWTs.
+- Other services must independently enforce authorization and account deletion cleanup.

@@ -1,13 +1,19 @@
 import { z } from "zod";
+import { ASCII_DIGITS, containsOnlyCharacters, LOWERCASE_HEX_DIGITS } from "../lib/validation";
 
-export const studentEmailSchema = z.string().trim().toLowerCase().pipe(
-    z.email().max(254).endsWith("@student.1337.ma")
+export const emailAddressSchema = z.string().trim().toLowerCase().pipe(
+    z.email().max(254)
 );
 const passwordSchema = z.string().min(8).max(128);
-export const emailSchema = z.object({ email: studentEmailSchema });
+const verificationCodeSchema = z.string().length(6)
+    .refine(code => containsOnlyCharacters(code, ASCII_DIGITS), {
+        message: "Invalid verification code"
+    });
+
+export const emailSchema = z.object({ email: emailAddressSchema });
 
 export const registerSchema = z.object({
-    email: studentEmailSchema,
+    email: emailAddressSchema,
     password: passwordSchema,
     confirmpassword: z.string().max(128)
 }).refine(data => data.password === data.confirmpassword, {
@@ -15,19 +21,19 @@ export const registerSchema = z.object({
 });
 
 export const verifyEmailSchema = z.object({
-    email: studentEmailSchema,
-    code: z.string().regex(/^\d{6}$/)
+    email: emailAddressSchema,
+    code: verificationCodeSchema
 });
 
 export const loginSchema = z.object({
-    email: studentEmailSchema,
+    email: emailAddressSchema,
     password: z.string().min(1).max(128)
 });
 
 export const profileSchema = z.strictObject({
     displayname: z.string().trim().min(1).max(80).optional(),
     location: z.string().trim().max(80).nullable().optional(),
-    avatarUrl: z.url({ protocol: /^https$/ }).max(2048).nullable().optional()
+    avatarUrl: z.null().optional()
 }).refine(data => Object.keys(data).length > 0, { message: "Provide at least one profile field" });
 
 export const changePasswordSchema = z.object({
@@ -39,7 +45,7 @@ export const changePasswordSchema = z.object({
 });
 
 export const resetPasswordSchema = z.object({
-    token: z.string().regex(/^[a-f0-9]{64}$/),
+    token: z.string().length(64).refine(token => containsOnlyCharacters(token, LOWERCASE_HEX_DIGITS)),
     password: passwordSchema,
     confirmpassword: z.string().max(128)
 }).refine(data => data.password === data.confirmpassword, {
