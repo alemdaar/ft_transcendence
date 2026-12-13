@@ -1460,4 +1460,99 @@ test("PostgreSQL authentication integration", async t => {
             ]
         });
     });
+
+    await t.test("authenticated users can search for other users", async () => {
+        await create("searchstudent");
+        const first = await create("searchhamza");
+        const second = await create("searchyoussef");
+
+        await prisma.user.update({
+            where: { id: second.id },
+            data: { displayname: "Hamza Student" }
+        });
+
+        const cookie = await loginAs("searchstudent");
+
+        // Unauthenticated search
+        assert.equal((await request("/users/search?q=hamza")).status, 401);
+
+        // Invalid query
+        assert.equal((await request("/users/search?q=h", {
+            cookie
+        })).status, 400);
+
+        // Search by username and displayname, case-insensitive
+        const response = await request("/users/search?q=HAMZA", {
+            cookie
+        });
+
+        assert.equal(response.status, 200);
+
+        assert.deepEqual(response.data.users, [
+            {
+                id: first.id,
+                username: first.username,
+                displayname: first.displayname,
+                avatarUrl: first.avatarUrl
+            },
+            {
+                id: second.id,
+                username: second.username,
+                displayname: "Hamza Student",
+                avatarUrl: second.avatarUrl
+            }
+        ]);
+
+        // User cannot find himself
+        const self = await request("/users/search?q=searchstudent", {
+            cookie
+        });
+
+        assert.equal(self.status, 200);
+        assert.deepEqual(self.data.users, []);
+
+        // No matching users
+        const empty = await request("/users/search?q=nonexistentxyz", {
+            cookie
+        });
+
+        assert.equal(empty.status, 200);
+        assert.deepEqual(empty.data.users, []);
+    });
+
+    await t.test("authenticated users can view public profiles", async () => {
+        await create("profileviewer");
+        const user = await create("profiletarget");
+
+        const cookie = await loginAs("profileviewer");
+        const endpoint = `/users/${user.id}`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint)).status, 401);
+
+        // Invalid ID
+        assert.equal((await request("/users/abc", {
+            cookie
+        })).status, 400);
+
+        // Nonexistent user
+        assert.equal((await request("/users/2147483647", {
+            cookie
+        })).status, 404);
+
+        // Valid public profile
+        const response = await request(endpoint, { cookie });
+
+        assert.equal(response.status, 200);
+
+        assert.deepEqual(response.data.user, {
+            id: user.id,
+            username: user.username,
+            displayname: user.displayname,
+            avatarUrl: user.avatarUrl,
+            campus: user.campus,
+            location: user.location,
+            points: user.points
+        });
+    });
 });
