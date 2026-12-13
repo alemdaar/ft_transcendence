@@ -1311,4 +1311,153 @@ test("PostgreSQL authentication integration", async t => {
             cookie: receiverCookie
         })).status, 204);
     });
+
+    await t.test("users can list only their accepted friends", async () => {
+        const user = await create("listuser");
+        const first = await create("listfirst");
+        const second = await create("listsecond");
+        const pending = await create("listpending");
+        const outsider = await create("listoutsider");
+
+        const cookie = await loginAs("listuser");
+
+        const friendship1 = await prisma.friendship.create({
+            data: {
+                senderId: user.id,
+                receiverId: first.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        const friendship2 = await prisma.friendship.create({
+            data: {
+                senderId: second.id,
+                receiverId: user.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        await prisma.friendship.create({
+            data: {
+                senderId: user.id,
+                receiverId: pending.id
+            }
+        });
+
+        await prisma.friendship.create({
+            data: {
+                senderId: outsider.id,
+                receiverId: pending.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        // Unauthenticated user
+        assert.equal((await request("/friends")).status, 401);
+
+        // Authenticated user
+        const response = await request("/friends", { cookie });
+
+        assert.equal(response.status, 200);
+        assert.equal(response.data.friends.length, 2);
+
+        assert.deepEqual(
+            response.data.friends.sort(
+                (a, b) => a.friendshipId - b.friendshipId
+            ),
+            [
+                {
+                    friendshipId: friendship1.id,
+                    friend: {
+                        id: first.id,
+                        username: first.username,
+                        avatarUrl: first.avatarUrl
+                    }
+                },
+                {
+                    friendshipId: friendship2.id,
+                    friend: {
+                        id: second.id,
+                        username: second.username,
+                        avatarUrl: second.avatarUrl
+                    }
+                }
+            ]
+        );
+    });
+
+    await t.test("users can list their incoming and outgoing pending requests", async () => {
+        const user = await create("pendinguser");
+        const sender = await create("pendingsender");
+        const receiver = await create("pendingreceiver");
+        const friend = await create("pendingfriend");
+
+        const cookie = await loginAs("pendinguser");
+
+        const incoming = await prisma.friendship.create({
+            data: {
+                senderId: sender.id,
+                receiverId: user.id
+            }
+        });
+
+        const outgoing = await prisma.friendship.create({
+            data: {
+                senderId: user.id,
+                receiverId: receiver.id
+            }
+        });
+
+        // Accepted friendship
+        await prisma.friendship.create({
+            data: {
+                senderId: user.id,
+                receiverId: friend.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        // Unrelated pending request
+        await prisma.friendship.create({
+            data: {
+                senderId: sender.id,
+                receiverId: receiver.id
+            }
+        });
+
+        // Unauthenticated user
+        assert.equal(
+            (await request("/friends/requests")).status,
+            401
+        );
+
+        const response = await request("/friends/requests", { cookie });
+
+        assert.equal(response.status, 200);
+
+        assert.deepEqual(response.data, {
+            incoming: [
+                {
+                    id: incoming.id,
+                    createdAt: incoming.createdAt.toISOString(),
+                    sender: {
+                        id: sender.id,
+                        username: sender.username,
+                        avatarUrl: sender.avatarUrl
+                    }
+                }
+            ],
+            outgoing: [
+                {
+                    id: outgoing.id,
+                    createdAt: outgoing.createdAt.toISOString(),
+                    receiver: {
+                        id: receiver.id,
+                        username: receiver.username,
+                        avatarUrl: receiver.avatarUrl
+                    }
+                }
+            ]
+        });
+    });
 });

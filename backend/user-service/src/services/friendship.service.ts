@@ -79,3 +79,80 @@ export async function removeFriend(friendshipId: number, userId: number) {
     if (result.count === 0)
         throw new HttpError(404, "Friendship not found");
 }
+
+export async function listFriends(userId: number) {
+    const friendships = await prisma.friendship.findMany({
+        where: {
+            status: "ACCEPTED",
+            OR: [
+                { senderId: userId },
+                { receiverId: userId }
+            ]
+        },
+        select: {
+            id: true,
+            senderId: true,
+            sender: {
+                select: {
+                    id: true,
+                    username: true,
+                    avatarUrl: true
+                }
+            },
+            receiver: {
+                select: {
+                    id: true,
+                    username: true,
+                    avatarUrl: true
+                }
+            }
+        }
+    });
+
+    return friendships.map(friendship => ({
+        friendshipId: friendship.id,
+        friend: friendship.senderId === userId
+            ? friendship.receiver
+            : friendship.sender
+    }));
+}
+
+export async function listPendingRequests(userId: number) {
+    const incoming = await prisma.friendship.findMany({
+        where: {
+            receiverId: userId,
+            status: "PENDING"
+        },
+        select: {
+            id: true,
+            createdAt: true,
+            sender: {
+                select: {
+                    id: true,
+                    username: true,
+                    avatarUrl: true
+                }
+            }
+        }
+    });
+
+    const outgoing = await prisma.friendship.findMany({
+        where: {
+            senderId: userId,
+            status: "PENDING"
+        },
+        select: {
+            id: true,
+            createdAt: true,
+            receiver: {
+                select: {
+                    id: true,
+                    username: true,
+                    avatarUrl: true
+                }
+            }
+        }
+    });
+
+    return { incoming, outgoing };
+}

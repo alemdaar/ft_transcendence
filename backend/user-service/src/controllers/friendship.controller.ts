@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { friendRequestSchema, friendshipIdSchema } from "../schema/friendship.schema";
 import { sendFriendRequest, acceptFriendRequest, declineFriendRequest,
-    cancelFriendRequest, removeFriend } from "../services/friendship.service";
+    cancelFriendRequest, removeFriend, listFriends, listPendingRequests } from "../services/friendship.service";
 
 export async function createFriendRequest(req: Request, res: Response) {
     const result = friendRequestSchema.safeParse(req.body);
@@ -78,4 +78,20 @@ export async function deleteFriend(req: Request, res: Response) {
     await removeFriend(result.data, userId);
 
     return res.status(204).send();
+}
+
+export async function getFriends(req: Request, res: Response) {
+    const userId = res.locals.user.id;
+
+    const friends = await listFriends(userId);
+
+    return res.status(200).json({ friends });
+}
+
+export async function getPendingRequests(req: Request, res: Response) {
+    const userId = res.locals.user.id;
+
+    const requests = await listPendingRequests(userId);
+
+    return res.status(200).json(requests);
 }
