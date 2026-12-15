@@ -1,6 +1,7 @@
 import  {prisma}  from "../instanceDb.js"
 import { fetchedData } from "./FetchB1.js";
 import { IfindPost } from "./FindPost.js";
+import { getTotalXP, calculateLevel, getUserBadges } from "../services/gamification.service.js";
 
 export const testServer = async (req, res) => {
     console.log('Hi from study server')
@@ -125,5 +126,19 @@ export const getAllMsg = async (req, res) => {
   } catch (error) {
     console.log(error)
     return res.status(500).json({error: "An error occurred while retrieving data"})
+  }
+}
+
+
+export const getInfo = async (req, res) => {
+  const {sub} = req.user
+  try {
+    
+    const {totalXp, totalSessions} = await getTotalXP(sub)
+    const currLvl = calculateLevel(totalXp)
+    const userBadges = await getUserBadges(sub)
+    return res.status(200).json({succes: totalXp, totalSessions, currLvl, userBadges})
+  } catch (error) {
+      return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }

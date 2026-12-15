@@ -48,5 +48,5 @@ routeMe.post('/sessions/:id/on-the-way', validateParamId(paramIdObj), onTheWay)
 
 routeMe.post('/sessions/:id/arrived', validateParamId(paramIdObj), arrived)
 
-
+routeMe.get('/gamification/me', getInfo)
 // routeMe.post('/api/users', FetchTest)
