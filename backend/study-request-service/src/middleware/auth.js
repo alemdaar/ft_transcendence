@@ -5,7 +5,7 @@ export const authUser = (req, res, next) => {
 
     // Missing authentication credentials.
     if (!authorization) {
-        res.set("WWW-Authenticate", 'Bearer"');
+        res.set("WWW-Authenticate", 'Bearer');
 
         return res.status(401).json({
             error: "Not authenticated",
@@ -18,7 +18,7 @@ export const authUser = (req, res, next) => {
 
     // Incorrect Authorization header format.
     if (!match) {
-        res.set("WWW-Authenticate", 'Bearer"');
+        res.set("WWW-Authenticate", 'Bearer');
 
         return res.status(401).json({
             error: "Invalid access token",

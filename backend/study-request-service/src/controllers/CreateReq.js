@@ -235,7 +235,7 @@ export const onTheWay = async (req, res) => {
 			}
 		})
 		if (!findPost)
-            res.status(404).json({error: "Post not found"})
+            return res.status(404).json({error: "Post not found"})
 		if (!findPost.meetup)
 			return res.status(400).json({error: 'This post has no associated meetup'})
 		if (findPost.asker_id !== sub && findPost.helper_id !== sub)
@@ -271,7 +271,7 @@ export const arrived = async (req, res) => {
 			}
 		})
 		if (!findPost)
-            res.status(404).json({error: "Post not found"})
+            return res.status(404).json({error: "Post not found"})
 		if (!findPost.meetup)
 			return res.status(400).json({error: 'This post has no associated meetup'})
 		if (findPost.asker_id !== sub && findPost.helper_id !== sub 
