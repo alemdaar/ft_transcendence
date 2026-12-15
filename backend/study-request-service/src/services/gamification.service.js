@@ -1,5 +1,5 @@
-import * as confFile from "../config/gamification";
-import { prisma } from "../instanceDb";
+import * as confFile from "../config/gamification.js";
+import { prisma } from "../instanceDb.js";
 
 
 export async function earXpSession(tx, reqId, helperId) {
@@ -34,12 +34,12 @@ export async function earnBadge(tx, helperId) {
 }
 
 // GET INFO
-export async function getTotalXP(sub) {
+export async function getTotalXP(userID) {
 
 // to compute values across matching rows
     const calcuRows = await prisma.pointEvent.aggregate({
         where: {
-            user_id: sub
+            user_id: userID
         },
         _sum: {
             amount: true
@@ -54,7 +54,7 @@ export async function getTotalXP(sub) {
 }
 
 
-export function calculateLevel(totalXp) {
+export function calculateStats(totalXp) {
     
     const currLvl = confFile.LEVELS.findLast((element) => {
         return totalXp >= element.minXP
@@ -76,10 +76,39 @@ export function calculateLevel(totalXp) {
     }
 }
 
-export async function getUserBadges(sub) {
+export async function getUserBadges(userID) {
 
     const findBadges = await prisma.userBadge.findMany({
-        where: {user_id: sub}
+        where: {user_id: userID}
     })
     return findBadges
+}
+
+
+export async function fetchUsers(req, usersIds) {
+    
+    const token = req.headers.authorization;
+    try {
+        
+        const response = await fetch('http://localhost:3001/users/batch', {
+        method: "POST",
+        headers: {
+            "Authorization": `${token}`,
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            "ids": usersIds
+            })
+        })
+        if (!response.ok)
+            throw new Error('Unexpected response from auth service')
+
+        return await response.json();
+
+    } catch (error){
+        // when fetch fail
+        console.log("B1 user verification failed:", error);
+        error.code = "B1_FETCH_FAILED";
+        throw error;
+    }
 }

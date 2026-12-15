@@ -1,7 +1,8 @@
 import  {prisma}  from "../instanceDb.js"
 import { fetchedData } from "./FetchB1.js";
 import { IfindPost } from "./FindPost.js";
-import { getTotalXP, calculateLevel, getUserBadges } from "../services/gamification.service.js";
+import { getTotalXP, calculateStats, getUserBadges, fetchUsers } from "../services/gamification.service.js";
+import { promise } from "zod";
 
 export const testServer = async (req, res) => {
     console.log('Hi from study server')
@@ -130,15 +131,23 @@ export const getAllMsg = async (req, res) => {
 }
 
 
-export const getInfo = async (req, res) => {
-  const {sub} = req.user
+export const GamifInfo = async (req, res) => {
+  const {id} = req.params
   try {
-    
-    const {totalXp, totalSessions} = await getTotalXP(sub)
-    const currLvl = calculateLevel(totalXp)
-    const userBadges = await getUserBadges(sub)
-    return res.status(200).json({succes: totalXp, totalSessions, currLvl, userBadges})
+  
+    const userExist = await fetchUsers(req, [id])
+    if (!userExist.length)
+      return res.status(404).json({error: "User not found"})
+  
+    const [{totalXp, totalSessions}, userBadges] = await Promise.all([getTotalXP(xp), getUserBadges(id)])
+    const stateLvlXp = calculateStats(totalXp)
+
+
+    return res.status(200).json({ succes: {totalXp, stateLvlXp, userBadges}})
   } catch (error) {
+      if (error.code === "B1_FETCH_FAILED")
+        return res.status(502).json({error: "Failed to verify user existence"})
       return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
+

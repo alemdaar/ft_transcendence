@@ -2,6 +2,7 @@ import  {prisma}  from "../instanceDb.js"
 import { SessionMeetup } from "../validators/request.validator.js";
 import { IfindPost } from "./FindPost.js";
 import { earXpSession, earnBadge } from "../services/gamification.service.js";
+import { promise } from "zod";
 
 export const studyReq = async (req, res) => {
 	const {sub} = req.user
@@ -166,6 +167,7 @@ export const PostCompleted = async (req, res) => {
 			`;
 			await earXpSession(tx, id, postComplete.helper_id)
 			await earnBadge(tx, postComplete.helper_id)
+			
 			return postComplete;
 		});
 		return res.status(200).json({succes: done})
