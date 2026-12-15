@@ -13,7 +13,7 @@ enum RequestMode {
 }
 enum campusField {
   Rabat
-  Tetouan
+  Tétouan
   Benguerir
   Khouribga
 }

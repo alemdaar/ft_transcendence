@@ -79,7 +79,7 @@ npx prisma db push
 **5. Start the server**
 
 ```bash
-node src/server.js
+npm run dev
 ```
 
 **6. Check it works.** Build a token (see "Get a token"), then:
