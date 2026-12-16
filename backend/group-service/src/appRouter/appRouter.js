@@ -3,6 +3,7 @@ import { healthcheck } from '../middleware/healthcheck.js'
 import { authenticate } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { requireRole } from '../middleware/requireRole.js';
+import { upload, cleanupFileOnError } from '../middleware/multer_config.js';
 
 import * as c_grp from '../controller/controll_groups.js'
 import * as c_req from '../controller/controll_requests.js'
@@ -116,17 +117,9 @@ appRouter.patch(
     requireRole('OWNER', 'ADMIN'),
     c_req.rejectTeamJoin
 )
-
-/**
- * get resources
- */
-appRouter.get(
-    '/groups/:id/resources',
-    validate(sch.idParamSchema, 'params'),
-    validate(sch.resourceQuerySchema, 'query'),
-    requireRole('OWNER', 'ADMIN', 'MEMBER'),
-    c_rsc.getAllResources
-)
+// =========================================================================
+// RESOURCES ROUTES
+// =========================================================================
 
 /**
  * add resource
@@ -137,6 +130,19 @@ appRouter.post(
     validate(sch.addRscSchema),
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
     c_rsc.addResource
+)
+
+/**
+ * Add file resource
+ */
+appRouter.post(
+  '/groups/:id/resources/file',
+  validate(sch.idParamSchema, 'params'),
+  requireRole('OWNER', 'ADMIN', 'MEMBER'),
+  upload.single('file'),
+  cleanupFileOnError,
+  validate(sch.addFileResourceSchema),
+  c_rsc.addFileResource
 )
 
 /**
@@ -152,14 +158,25 @@ appRouter.patch(
 )
 
 /**
- * get one resource
+ * get resources
  */
 appRouter.get(
-    '/groups/:id/resources/:resourceId',
+    '/groups/:id/resources',
+    validate(sch.idParamSchema, 'params'),
+    validate(sch.resourceQuerySchema, 'query'),
+    requireRole('OWNER', 'ADMIN', 'MEMBER'),
+    c_rsc.getAllResources
+)
+
+/**
+ * get FILE resource
+ */
+appRouter.get(
+    '/groups/:id/resources/:resourceId/file',
     validate(sch.idParamSchema, 'params'),
     validate(sch.resourceIdSchema, 'params'),
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
-    c_rsc.getOneResource
+    c_rsc.getFileResource
 )
 
 /**
@@ -172,4 +189,5 @@ appRouter.delete(
     requireRole('OWNER', 'ADMIN', 'MEMBER'),
     c_rsc.deleteResource
 )
+
 export default appRouter

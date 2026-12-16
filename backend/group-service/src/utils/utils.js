@@ -6,12 +6,12 @@ export const PRISMA_ERROR_CODE = 'P2025'
 
 export const isHttpUrl = (value) => {
   try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
+    const url = new URL(value)
+    return url.protocol === 'https:'
   } catch {
-    return false;
+    return false
   }
-};
+}
 
 export const handleError = (response, error, message) => {
 	if (error.code === PRISMA_ERROR_CODE)
@@ -45,6 +45,7 @@ export const fetchProfiles = async (authHeader, items, idField = 'userID') => {
 		if (profiles?.length === 0) {
 			throw new Error("No Profile found")
 		}
+
 		const itemsWithProfiles = items.map((item) => {
 			const currentProfile = profiles.find(pr => pr.id === item[idField]) 
 			|| {"id": `${item[idField]}`, "username": "Unknown user", "avatarUrl": null}
@@ -52,7 +53,7 @@ export const fetchProfiles = async (authHeader, items, idField = 'userID') => {
 		})
 		return {ProfilesLoaded: true, data: itemsWithProfiles}
 	} catch (error) {
-		console.error(error)
+		console.warn('B1 user-service unreachable:', error.cause?.code || error.message)
 		return {ProfilesLoaded: false, data: items}
 	}
 }

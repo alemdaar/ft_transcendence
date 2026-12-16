@@ -1,4 +1,5 @@
 import z, { bigint } from 'zod'
+import { isHttpUrl } from '../utils/utils.js'
 
 const INT_MAX = 2_147_483_647n
 /**
@@ -13,7 +14,7 @@ const positiveInt = (name) => {
 	return z.string({ error: msg })
 		.refine((v) => /^\d+$/.test(v) && BigInt(v) >= 1n, { error: msg, abort: true })
 		.refine((v) => BigInt(v) <= INT_MAX, { error: `${name} too big.` })
-		.transform(Number);
+		.transform(Number)
 }
 // =========================================================================
 // GROUPS SCHEMAS
@@ -71,16 +72,24 @@ export const roleBodySchema = z.object({
 // =========================================================================
 // RESOURCES SCHEMAS
 // =========================================================================
+const ResourceCategoryEnum = z.enum([
+	'TUTORIAL',
+	'EXERCISE',
+	'DOCUMENTATION',
+	'OTHER'
+])
+
 export const addRscSchema = z.object({
 	type: z.enum(['LINK', 'NOTE']),
-    category: z.enum(['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER']),
+    category: ResourceCategoryEnum,
     title: z.string().trim().min(2).max(120),
-    description: z.string().trim().max(300).nullable().optional(),
+    description: z.string().trim().max(300)
+	.transform((val) => (val === '' ? null : val)).nullable().optional(),
     content: z.string().trim().min(1),
 }).refine(
-  (data) => data.type !== 'LINK' || z.string().url().safeParse(data.content).success,
+  (data) => data.type !== 'LINK' || isHttpUrl(data.content),
   {
-    error: 'Content must be a valid URL when type is LINK',
+    error: 'Content not acceptable.',
     path: ['content'],
   }
 )
@@ -94,7 +103,7 @@ export const addRscSchema = z.object({
 
 export const resourceQuerySchema = z.object({
   type: z.enum(['NOTE', 'LINK']).optional(),
-  category: z.enum(['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER']).optional(),
+  category: ResourceCategoryEnum.optional(),
 })
 
 export const resourceIdSchema = z.object({
@@ -102,10 +111,18 @@ export const resourceIdSchema = z.object({
 })
 
 export const updateResourceSchema = z.object({
-  category: z.enum(['TUTORIAL', 'EXERCISE', 'DOCUMENTATION', 'OTHER']).optional(),
-  title: z.string().trim().min(2).max(120).optional(),
-  description: z.string().trim().max(300).nullable().optional(),
-  content: z.string().trim().min(1).optional(),
+	category: ResourceCategoryEnum.optional(),
+	title: z.string().trim().min(2).max(120).optional(),
+	description: z.string().trim().max(300)
+	.transform((val) => (val === '' ? null : val)).nullable().optional(),
+	content: z.string().trim().min(1).optional(),
 }).strict().refine((data) => Object.keys(data).length > 0, {
-  error: 'At least one field must be provided for update',
+	error: 'At least one field must be provided for update',
 })
+
+export const addFileResourceSchema = z.object({
+	category: ResourceCategoryEnum,
+	title: z.string().trim().min(2).max(120),
+	description: z.string().trim().max(300)
+	.transform((val) => (val === '' ? null : val)).nullable().optional(),
+}).strict()

@@ -86,6 +86,8 @@ export const approveTeamJoin = async (req, res) => {
 	const requestId = req.params.requestId
 
 	try {
+		/**prevent two simultaneous approvals for two different
+		 * users from pushing a team group past its memberLimit */
 		await db.$transaction(async (tx) => {
 			const [group] = await tx.$queryRaw`
 				SELECT *

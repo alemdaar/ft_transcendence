@@ -39,7 +39,7 @@ export const joinGeneralGroup = async (req, res) => {
 				role: 'MEMBER',
 			}
 		})
-		return res.status(201).json({message: "Successfully joined the group."})
+		return res.status(200).json({message: "Successfully joined the group."})
 	} catch (error) {
 		console.error(error)
 		return res.status(500).json({error: 'Unexpected error, try later...'})
