@@ -37,6 +37,8 @@ model User {
 
   sentRequests     Friendship[] @relation("SentRequests")
   receivedRequests Friendship[] @relation("ReceivedRequests")
+
+  messages Message[]
 }
 
 model PendingRegistration {
@@ -88,6 +90,8 @@ model Friendship {
 
   @@index([senderId])
   @@index([receiverId])
+
+  messages Message[]
 }
 
 model UserSession {
@@ -97,4 +101,19 @@ model UserSession {
 
   @@index([expire], map: "user_sessions_expire_idx")
   @@map("user_sessions")
+}
+
+model Message {
+  id Int @id @default(autoincrement())
+
+  friendshipId Int
+  senderId     Int
+  content      String @db.VarChar(2000)
+
+  friendship Friendship @relation(fields: [friendshipId], references: [id], onDelete: Cascade)
+  sender     User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([friendshipId, id])
 }

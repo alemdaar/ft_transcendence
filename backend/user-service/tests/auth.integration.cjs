@@ -1555,4 +1555,188 @@ test("PostgreSQL authentication integration", async t => {
             points: user.points
         });
     });
+
+    await t.test("only accepted friends can send private messages", async () => {
+        const sender = await create("messagesender");
+        const receiver = await create("messagereceiver");
+        await create("messageoutsider");
+
+        const senderCookie = await loginAs("messagesender");
+        const receiverCookie = await loginAs("messagereceiver");
+        const outsiderCookie = await loginAs("messageoutsider");
+
+        const friendship = await prisma.friendship.create({
+            data: {
+                senderId: sender.id,
+                receiverId: receiver.id
+            }
+        });
+
+        const endpoint = `/friends/${friendship.id}/messages`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint, {
+            body: { content: "Salam" }
+        })).status, 401);
+
+        // Pending friendship
+        assert.equal((await request(endpoint, {
+            cookie: senderCookie,
+            body: { content: "Salam" }
+        })).status, 404);
+
+        // Accept friendship
+        await prisma.friendship.update({
+            where: { id: friendship.id },
+            data: { status: "ACCEPTED" }
+        });
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            cookie: outsiderCookie,
+            body: { content: "Salam" }
+        })).status, 404);
+
+        // Invalid messages
+        for (const content of ["", "   ", "a".repeat(2001), 123]) {
+            assert.equal((await request(endpoint, {
+                cookie: senderCookie,
+                body: { content }
+            })).status, 400);
+        }
+
+        // Sender sends a message
+        const first = await request(endpoint, {
+            cookie: senderCookie,
+            body: { content: "  Salam  " }
+        });
+
+        assert.equal(first.status, 201);
+        assert.equal(first.data.message.senderId, sender.id);
+        assert.equal(first.data.message.friendshipId, friendship.id);
+        assert.equal(first.data.message.content, "Salam");
+
+        // Receiver replies
+        const second = await request(endpoint, {
+            cookie: receiverCookie,
+            body: { content: "Labas?" }
+        });
+
+        assert.equal(second.status, 201);
+        assert.equal(second.data.message.senderId, receiver.id);
+
+        // Verify messages in database
+        assert.equal(await prisma.message.count({
+            where: { friendshipId: friendship.id }
+        }), 2);
+    });
+
+    await t.test("only accepted friends can read their conversation history", async () => {
+        const sender = await create("historysender");
+        const receiver = await create("historyreceiver");
+        await create("historyoutsider");
+
+        const senderCookie = await loginAs("historysender");
+        const receiverCookie = await loginAs("historyreceiver");
+        const outsiderCookie = await loginAs("historyoutsider");
+
+        const friendship = await prisma.friendship.create({
+            data: {
+                senderId: sender.id,
+                receiverId: receiver.id
+            }
+        });
+
+        const endpoint = `/friends/${friendship.id}/messages`;
+
+        // Unauthenticated user
+        assert.equal((await request(endpoint)).status, 401);
+
+        // Pending friendship
+        assert.equal((await request(endpoint, {
+            cookie: senderCookie
+        })).status, 404);
+
+        // Accept friendship
+        await prisma.friendship.update({
+            where: { id: friendship.id },
+            data: { status: "ACCEPTED" }
+        });
+
+        // Unrelated user
+        assert.equal((await request(endpoint, {
+            cookie: outsiderCookie
+        })).status, 404);
+
+        // Empty conversation
+        const empty = await request(endpoint, {
+            cookie: senderCookie
+        });
+
+        assert.equal(empty.status, 200);
+        assert.deepEqual(empty.data.messages, []);
+
+        // Create 55 messages
+        for (let i = 1; i <= 55; i++) {
+            await prisma.message.create({
+                data: {
+                    friendshipId: friendship.id,
+                    senderId: i % 2 === 0 ? sender.id : receiver.id,
+                    content: `Message ${i}`
+                }
+            });
+        }
+
+        // Sender reads conversation
+        const first = await request(endpoint, {
+            cookie: senderCookie
+        });
+
+        assert.equal(first.status, 200);
+        assert.equal(first.data.messages.length, 50);
+
+        // Verify order
+        assert.equal(first.data.messages[0].content, "Message 55");
+        assert.equal(first.data.messages[49].content, "Message 6");
+
+        // Receiver reads the same conversation
+        const second = await request(endpoint, {
+            cookie: receiverCookie
+        });
+
+        assert.equal(second.status, 200);
+        assert.deepEqual(second.data.messages, first.data.messages);
+
+        // Get older messages
+        const oldestId = first.data.messages[49].id;
+
+        const older = await request(
+            `${endpoint}?before=${oldestId}`,
+            { cookie: senderCookie }
+        );
+
+        assert.equal(older.status, 200);
+        assert.equal(older.data.messages.length, 5);
+        assert.equal(older.data.messages[0].content, "Message 5");
+        assert.equal(older.data.messages[4].content, "Message 1");
+
+        // No more messages
+        const lastId = older.data.messages[4].id;
+
+        const emptyPage = await request(
+            `${endpoint}?before=${lastId}`,
+            { cookie: senderCookie }
+        );
+
+        assert.equal(emptyPage.status, 200);
+        assert.deepEqual(emptyPage.data.messages, []);
+
+        // Invalid pagination cursor
+        for (const before of ["abc", "0", "-1", "1.5", "2147483648"]) {
+            assert.equal((await request(
+                `${endpoint}?before=${before}`,
+                { cookie: senderCookie }
+            )).status, 400);
+        }
+    });
 });
