@@ -82,7 +82,10 @@ test('permissions enforce roles, cancellation states, and travel order', () => {
   assert.equal(sessionPermissions(pending, 2).waitingForAcceptance, true);
   assert.equal(sessionPermissions(pending, 1).canTravel, false);
   const claimed = { ...pending, status: 'claimed' };
-  assert.equal(sessionPermissions(claimed, 1).canComplete, true);
+  assert.equal(sessionPermissions(claimed, 1).canComplete, false);
+  assert.equal(sessionPermissions({ ...claimed, meetup: { asker_on_way: true, asker_arrived: false } }, 1).canComplete, false);
+  assert.equal(sessionPermissions({ ...claimed, meetup: { asker_arrived: true } }, 1).canComplete, true);
+  assert.equal(sessionPermissions({ ...claimed, mode: 'online', meetup: null }, 1).canComplete, true);
   assert.equal(sessionPermissions(claimed, 2).canComplete, false);
   assert.equal(sessionPermissions(claimed, 2).canLeave, true);
   assert.equal(sessionPermissions(claimed, 2).canTravel, true);

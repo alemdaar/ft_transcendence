@@ -19,7 +19,7 @@ export default function StudyRequests() {
   }
   const [activityRevision, setActivityRevision] = useState(0);
   const [showForm, setShowForm] = useState(false);
-  const { requests, loading, error, reload } = useStudyRequests();
+  const { requests, loading, error, reload, removeRequest } = useStudyRequests(tab === "feed");
 
   return (
     <div className="space-y-6">
@@ -49,22 +49,22 @@ export default function StudyRequests() {
         </Button>
       </div>
       {tab === "activity" ? (
-        <MyRequestActivity key={activityRevision} onChanged={reload} />
+        <MyRequestActivity key={activityRevision} />
       ) : (
         <StudyRequestFeed
           requests={requests}
           loading={loading}
           error={error}
           onRefresh={reload}
+          onClaimed={removeRequest}
         />
       )}
       <CreateStudyRequestModal
         open={showForm}
         onClose={() => setShowForm(false)}
         onCreated={() => {
-          reload();
           setActivityRevision((value) => value + 1);
-          setTab("activity");
+          setParams({ tab: "activity", status: "open" }, { replace: true });
         }}
       />
     </div>

@@ -2,7 +2,7 @@ import StudyRequestCard from './StudyRequestCard';
 import RequestActivityActions from './RequestActivityActions';
 import Button from '../ui/Button';
 
-export default function RequestActivityList({ requests, loading, error, scope, onRetry, onEdit, onDelete }) {
+export default function RequestActivityList({ requests, loading, error, scope, status, onRetry, onEdit, onDelete }) {
   if (loading) {
     return <p role="status" className="py-12 text-center text-muted">Loading activity…</p>;
   }
@@ -16,7 +16,7 @@ export default function RequestActivityList({ requests, loading, error, scope, o
   }
   if (requests.length === 0) {
     return <p role="status" className="py-12 text-center text-muted">
-      {scope === 'mine' ? 'You have not posted any requests yet.' : 'You have not claimed any requests yet.'}
+      No {status} requests.
     </p>;
   }
   return (

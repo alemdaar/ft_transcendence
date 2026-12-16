@@ -24,6 +24,9 @@ export default function VerifyEmail() {
               "Use the email address you registered with."
             )}
           </p>
+          <p className="mt-2 text-sm text-muted">
+            After verification, sign in with 42 to finish registration.
+          </p>
         </div>
         <VerifyEmailForm
           key={email}

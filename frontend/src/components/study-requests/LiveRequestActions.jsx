@@ -4,15 +4,19 @@ import { Eye, Hand } from "lucide-react";
 import Button from "../ui/Button";
 import ClaimMeetupModal from "./ClaimMeetupModal";
 import { claimRequest } from "../../services/studyRequests";
+import { rememberStudyProposal } from "../../services/pendingStudyProposals";
+import useStudyUserId from "../../hooks/useStudyUserId";
 
 export default function LiveRequestActions({ request, onDetails, onClaimed }) {
   const [showMeetup, setShowMeetup] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const userId = useStudyUserId();
   function proposed() {
+    rememberStudyProposal(userId, request.id);
     setShowMeetup(false);
-    onClaimed();
+    onClaimed(request.id);
     navigate("/sessions/" + request.id);
   }
   async function claim() {
@@ -25,7 +29,7 @@ export default function LiveRequestActions({ request, onDetails, onClaimed }) {
     setError("");
     try {
       await claimRequest(request.id);
-      onClaimed();
+      onClaimed(request.id);
     } catch (error) {
       setError(error.message);
     } finally {

@@ -15,8 +15,8 @@ export default function EditRequestModal({ request, onClose, onSaved }) {
     setLoading(true);
     setError("");
     try {
-      await editRequest(request.id, { topic, description });
-      onSaved();
+      const result = await editRequest(request.id, { topic, description });
+      onSaved({ ...request, topic, description, ...result?.succes });
     } catch (error) {
       setError(error.message);
     } finally {

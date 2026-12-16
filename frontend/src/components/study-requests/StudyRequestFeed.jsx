@@ -6,18 +6,23 @@ import { RefreshCw } from "lucide-react";
 import Button from "../ui/Button";
 import StudyRequestFilters from "./StudyRequestFilters";
 import StudyRequestList from "./StudyRequestList";
+import StudyRequestPagination from "./StudyRequestPagination";
+
+const pageSize = 4;
 
 export default function StudyRequestFeed({
   requests,
   loading,
   error,
   onRefresh,
+  onClaimed,
 }) {
   const [selected, setSelected] = useState(null);
   const [claimed, setClaimed] = useState(false);
   const dismissClaimed = useCallback(() => setClaimed(false), []);
   const [search, setSearch] = useState("");
   const [campus, setCampus] = useState("");
+  const [page, setPage] = useState(1);
   const normalizedCampus = campus.trim().replace(/\s+/g, " ").toLowerCase();
   const query = search.trim().toLowerCase();
   const visibleRequests = requests.filter(
@@ -29,10 +34,18 @@ export default function StudyRequestFeed({
         .toLowerCase()
         .includes(query),
   );
+  const totalPages = Math.ceil(visibleRequests.length / pageSize);
+  const currentPage = Math.min(page, Math.max(1, totalPages));
+  const start = (currentPage - 1) * pageSize;
 
-  function clearFilters() {
-    setSearch("");
-    setCampus("");
+  function changeSearch(value) {
+    setSearch(value);
+    setPage(1);
+  }
+
+  function changeCampus(value) {
+    setCampus(value);
+    setPage(1);
   }
 
   return (
@@ -43,8 +56,8 @@ export default function StudyRequestFeed({
       <StudyRequestFilters
         search={search}
         campus={campus}
-        onSearchChange={setSearch}
-        onCampusChange={setCampus}
+        onSearchChange={changeSearch}
+        onCampusChange={changeCampus}
       >
         <Button
           variant="secondary"
@@ -66,15 +79,18 @@ export default function StudyRequestFeed({
         loading={loading}
         error={error}
         totalCount={requests.length}
-        requests={visibleRequests}
+        requests={visibleRequests.slice(start, start + pageSize)}
         onRetry={onRefresh}
-        onClearFilters={clearFilters}
+        onClearFilters={() => { changeSearch(""); changeCampus(""); }}
         onDetails={setSelected}
-        onClaimed={() => {
+        onClaimed={(id) => {
           setClaimed(true);
-          onRefresh();
+          onClaimed(id);
         }}
       />
+      {!loading && !error && (
+        <StudyRequestPagination page={currentPage} totalPages={totalPages} onChange={setPage} />
+      )}
       {selected && (
         <RequestDetailsModal
           request={selected}

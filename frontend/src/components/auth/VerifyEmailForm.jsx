@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import VerificationCodeInput from "./VerificationCodeInput";
@@ -13,7 +12,7 @@ export default function VerifyEmailForm({
   const [code, setcode] = useState("");
 
   const [error, seterror] = useState("");
-  const [verified, setVerified] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [success, setsuccess] = useState("");
   const [loading, setloading] = useState(false);
   const [coolDown, setCoolDown] = useState(initialCooldown);
@@ -26,7 +25,7 @@ export default function VerifyEmailForm({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (loading) return;
+    if (loading || redirecting) return;
     seterror("");
     setsuccess("");
     if (!email || !/^\d{6}$/.test(code)) {
@@ -35,9 +34,24 @@ export default function VerifyEmailForm({
     }
     setloading(true);
     try {
-      await verifyEmail(email, code);
-      setVerified(true);
-      setsuccess("Email verified. You can now sign in.");
+      const data = await verifyEmail(email.trim().toLowerCase(), code);
+      const url = URL.parse(data.authorizationUrl);
+      const intraUrl =
+        url?.origin === "https://api.intra.42.fr" &&
+        url.pathname === "/oauth/authorize" &&
+        !url.username &&
+        !url.password;
+      const previewUrl =
+        import.meta.env.DEV &&
+        import.meta.env.VITE_AUTH_MOCK === "true" &&
+        data.authorizationUrl === "/auth/42";
+      if (!intraUrl && !previewUrl) {
+        throw new Error(
+          "The server did not return a valid 42 authorization link.",
+        );
+      }
+      window.location.href = data.authorizationUrl;
+      setRedirecting(true);
     } catch (error) {
       seterror(error.message);
     } finally {
@@ -46,7 +60,7 @@ export default function VerifyEmailForm({
   }
 
   async function handleResend() {
-    if (loading || coolDown > 0) return;
+    if (loading || redirecting || coolDown > 0) return;
     seterror("");
     setsuccess("");
     if (!email) {
@@ -55,7 +69,7 @@ export default function VerifyEmailForm({
     }
     setloading(true);
     try {
-      await resendCode(email);
+      await resendCode(email.trim().toLowerCase());
       setsuccess("A new code has been sent. Check your email.");
       setCoolDown(60);
     } catch (error) {
@@ -77,22 +91,17 @@ export default function VerifyEmailForm({
           {error}
         </p>
       )}
-      {!initialEmail && <Input
-        label="Email address"
-        id="verification-email"
-        type="email"
-        autoComplete="email"
-        required
-        value={email}
-        onChange={(event) => {
-          setEmail(event.target.value);
-          setVerified(false);
-        }}
-      />}
-      {verified && (
-        <Link className="btn-secondary w-full" to="/login">
-          Continue to sign in
-        </Link>
+      {!initialEmail && (
+        <Input
+          label="Email address"
+          id="verification-email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          disabled={loading || redirecting}
+          onChange={(event) => setEmail(event.target.value)}
+        />
       )}
 
       {success && (
@@ -106,27 +115,33 @@ export default function VerifyEmailForm({
 
       <VerificationCodeInput
         value={code}
-        onChange={value => { setcode(value); seterror(""); }}
-        disabled={loading}
+        onChange={(value) => {
+          setcode(value);
+          seterror("");
+        }}
+        disabled={loading || redirecting}
         invalid={Boolean(error)}
       />
 
-      <Button type="submit" disabled={loading || code.length !== 6 || verified} className="w-full disabled:bg-soft disabled:text-muted disabled:opacity-100">
-        {loading ? "Verifying..." : "Verify"}
+      <Button
+        type="submit"
+        disabled={loading || code.length !== 6 || redirecting}
+        className="w-full disabled:bg-soft disabled:text-muted disabled:opacity-100"
+      >
+        {redirecting ? "Opening 42…" : loading ? "Verifying..." : "Verify"}
       </Button>
 
       <p className="text-xs text-muted ">
         Didn't receive it?{" "}
         <button
           type="button"
-          disabled={loading || coolDown > 0}
+          disabled={loading || redirecting || coolDown > 0}
           onClick={handleResend}
           className="cursor-pointer font-semibold text-highlight transition hover:text-highlight-hover hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline  "
         >
           {coolDown > 0 ? `Resend in ${coolDown}s` : "Resend"}
         </button>
       </p>
-
     </form>
   );
 }

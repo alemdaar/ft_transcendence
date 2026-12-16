@@ -10,7 +10,12 @@ export default function HeaderAccount() {
         Loading…
       </span>
     );
-  if (user) return <UserIdentity user={user} compact />;
+  if (user)
+    return (
+      <Link to="/profile" aria-label="Edit profile" className="rounded-full">
+        <UserIdentity user={user} compact />
+      </Link>
+    );
   return (
     <Link to="/login" className="btn-secondary">
       Sign in

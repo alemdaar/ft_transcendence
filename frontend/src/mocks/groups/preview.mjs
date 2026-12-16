@@ -1,8 +1,9 @@
 import { createServer } from "vite";
+import { createAuthPreview } from "../auth/preview.mjs";
 
 export async function startGroupPreview({ port = 5192 } = {}) {
   const date = "2026-11-18T10:55:05.657Z";
-  let authenticated = true;
+  const authPreview = createAuthPreview();
   const profile = (id) => ({ id, username: "user_" + id, avatarUrl: null });
   const members = [
     { id: 1, userID: 65, role: "OWNER", joinedAt: date, profile: profile(65) },
@@ -39,47 +40,8 @@ export async function startGroupPreview({ port = 5192 } = {}) {
               response.setHeader("Content-Type", "application/json");
               response.end(JSON.stringify(data));
             };
-            const user = {
-              id: 65,
-              username: "user_65",
-              campus: "Rabat",
-              points: 120,
-            };
-            if (path === "/auth/me")
-              return authenticated
-                ? send({ user })
-                : send({ error: "Not authenticated" }, 401);
-            if (path === "/auth/token")
-              return authenticated
-                ? send({
-                    accessToken: "group-preview-placeholder",
-                    expiresIn: 900,
-                  })
-                : send({ error: "Not authenticated" }, 401);
-            if (path === "/auth/logout") {
-              authenticated = false;
-              return send({ message: "Signed out." });
-            }
-            if (path === "/auth/login") {
-              authenticated = true;
-              return send({ user });
-            }
-            if (path === "/auth/register" || path === "/auth/resend-code")
-              return send({
-                message: "Use the preview verification code: 123456.",
-              });
-            if (path === "/auth/verify-email") {
-              let text = "";
-              for await (const chunk of request) text += chunk;
-              try {
-                return JSON.parse(text).code === "123456"
-                  ? send({ message: "Email verified." })
-                  : send({ error: "Invalid verification code." }, 400);
-              } catch {
-                return send({ error: "Invalid JSON." }, 400);
-              }
-            }
-            if (path.startsWith("/auth/") || !path.startsWith("/api/groups"))
+            if (path.startsWith("/auth/")) return authPreview(request, response, path, send);
+            if (!path.startsWith("/api/groups"))
               return send(
                 { error: "This action is not available in the preview." },
                 501,
@@ -102,6 +64,10 @@ export async function startGroupPreview({ port = 5192 } = {}) {
                 },
               });
             if (path === "/api/groups/7") return send(group());
+            if (path === "/api/groups/8") return send({ error: "Only members can access this group." }, 403);
+            if (request.method === "GET" && /^\/api\/groups\/\d+$/.test(path)) {
+              return send({ error: "Group not found." }, 404);
+            }
             if (path === "/api/groups/7/members")
               return send({ ProfilesLoaded: false, data: members });
             if (path === "/api/groups/7/join-request")

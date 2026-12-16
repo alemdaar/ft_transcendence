@@ -112,9 +112,14 @@ test('activity handles both empty-response shapes and preserves mutation contrac
 test('feed supports documented and current list shapes and server errors', async () => {
   const api = await loadService('studyRequests');
   for (const field of ['allPost', 'succes']) {
-    globalThis.studyTestFetch = async () => reply({ [field]: [{ id: 2 }] });
-    assert.equal((await api.getStudyRequests())[0].id, 2);
+    globalThis.studyTestFetch = async () => reply({ [field]: [{ id: 8 }, { id: 2 }, { id: 5 }] });
+    assert.deepEqual((await api.getStudyRequests()).map(request => request.id), [2, 5, 8]);
   }
+  globalThis.studyTestFetch = async () => reply({ allPost: [
+    { id: 1, created_at: '2026-12-15T12:00:00Z' },
+    { id: 2, created_at: '2026-12-14T12:00:00Z' },
+  ] });
+  assert.deepEqual((await api.getStudyRequests()).map(request => request.id), [2, 1]);
   globalThis.studyTestFetch = async () => reply({ message: 'No Posts Created Yet' });
   assert.deepEqual(await api.getStudyRequests(), []);
   globalThis.studyTestFetch = async () => reply({ error: 'Database unavailable' }, 500);

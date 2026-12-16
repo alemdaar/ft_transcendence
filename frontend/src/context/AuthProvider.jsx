@@ -39,9 +39,17 @@ export default function AuthProvider({ children }) {
     setRevision((value) => value + 1);
   }
 
+  function updateUser(updated) {
+    setUser((current) =>
+      current && String(current.id) === String(updated.id)
+        ? { ...current, ...updated }
+        : current,
+    );
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, signIn, signOut, retry }}
+      value={{ user, loading, error, signIn, signOut, retry, updateUser }}
     >
       {children}
     </AuthContext.Provider>

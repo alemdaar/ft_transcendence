@@ -55,23 +55,3 @@ export const joinGroup = (id) => groupRequest(id, "POST", "/join");
 export const requestGroupJoin = (id) =>
   groupRequest(id, "POST", "/join-request");
 export const deleteGroup = (id) => groupRequest(id, "DELETE");
-
-export async function getMemberGroup(id, signal) {
-  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0)
-    throw new Error("Invalid group ID.");
-  let page = 1;
-  while (true) {
-    signal?.throwIfAborted();
-    const result = await getGroups({ scope: "mine", page }, signal);
-    const membership = result.data.find(
-      (group) => String(group.id) === String(id),
-    );
-    if (membership) {
-      const details = await getGroup(id, signal);
-      return { ...membership, ...details };
-    }
-    if (!result.pagination.hasNextPage)
-      throw new Error("Only group members can view group details.");
-    page += 1;
-  }
-}

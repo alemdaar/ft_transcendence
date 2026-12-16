@@ -1,15 +1,24 @@
-import { clearAccessToken, getAccessToken } from "./accessToken";
-async function authRequest(path, { body, signal } = {}) {
+import { clearAccessToken } from "./accessToken";
+
+async function authRequest(
+  path,
+  { body, signal, method = body === undefined ? "GET" : "POST" } = {},
+) {
+  const multipart = body instanceof FormData;
   let response;
   try {
     response = await fetch("/auth/" + path, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       credentials: "include",
       headers: {
         Accept: "application/json",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || multipart
+          ? {}
+          : { "Content-Type": "application/json" }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : { body: multipart ? body : JSON.stringify(body) }),
       signal,
     });
   } catch (error) {
@@ -37,17 +46,10 @@ async function authRequest(path, { body, signal } = {}) {
 
 export async function getCurrentUser(signal) {
   try {
-    const user = (await authRequest("me", { signal })).user;
-    if (user) await getAccessToken();
-    if (!user) clearAccessToken();
-    return user
-      ? {
-          ...user,
-          authProvider: user.authProvider ||
-              sessionStorage.getItem("studypeer-login-method") ||
-              "password",
-        }
-      : null;
+    const { user } = await authRequest("me", { signal });
+    if (!user?.id)
+      throw new Error("The server returned an invalid user profile.");
+    return user;
   } catch (error) {
     if (error.status === 401) {
       clearAccessToken();
@@ -58,21 +60,11 @@ export async function getCurrentUser(signal) {
 }
 export async function login(email, password) {
   clearAccessToken();
-  const data = await authRequest("login", { body: { email, password } });
-  await getAccessToken();
-  sessionStorage.setItem("studypeer-login-method", "password");
-  return {
-    ...data,
-    user: {
-      ...data.user,
-      authProvider: "password",
-    },
-  };
+  return authRequest("login", { body: { email, password } });
 }
 export async function logout() {
   const data = await authRequest("logout", { body: {} });
   clearAccessToken();
-  sessionStorage.removeItem("studypeer-login-method");
   return data;
 }
 export const register = (data) => authRequest("register", { body: data });
@@ -80,3 +72,12 @@ export const verifyEmail = (email, code) =>
   authRequest("verify-email", { body: { email, code } });
 export const resendCode = (email) =>
   authRequest("resend-code", { body: { email } });
+
+export const updateProfile = (fields) =>
+  authRequest("me", { method: "PATCH", body: fields });
+
+export function uploadAvatar(file) {
+  const body = new FormData();
+  body.append("avatar", file);
+  return authRequest("me/avatar", { body });
+}

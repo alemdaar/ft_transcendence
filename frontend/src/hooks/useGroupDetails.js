@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getMemberGroup } from "../services/groups";
+import { getGroup } from "../services/groups";
 
 export default function useGroupDetails(id) {
   const [state, setState] = useState({ group: null, loading: true, error: "" });
@@ -9,7 +9,7 @@ export default function useGroupDetails(id) {
     async function load() {
       setState({ group: null, loading: true, error: "" });
       try {
-        const group = await getMemberGroup(id, controller.signal);
+        const group = await getGroup(id, controller.signal);
         if (!controller.signal.aborted)
           setState({ group, loading: false, error: "" });
       } catch (error) {

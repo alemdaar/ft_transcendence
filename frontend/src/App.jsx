@@ -10,6 +10,8 @@ import Register from "./pages/Register.jsx";
 import VerifyEmail from "./pages/VerifyEmail.jsx";
 import Groups from "./pages/Groups.jsx";
 import StudyRequests from "./pages/StudyRequests.jsx";
+import Profile from "./pages/Profile.jsx";
+import RequireAuth from "./components/auth/RequireAuth.jsx";
 
 export default function App() {
   const [darkMode, setDarkMode] = useTheme();
@@ -35,7 +37,10 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route element={<Layout themeButton={themeButton} />}>
-              <Route index element={<Home />} />
+              <Route element={<RequireAuth />}>
+                <Route index element={<Home />} />
+                <Route path="profile" element={<Profile />} />
+              </Route>
               <Route path="groups/:id" element={<GroupDetails />} />
               <Route path="groups" element={<Groups />} />
               <Route path="sessions/:id" element={<StudySession />} />

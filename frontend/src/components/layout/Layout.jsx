@@ -59,7 +59,11 @@ export default function Layout({ themeButton }) {
         item.path === location.pathname ||
         (item.path === "/groups" && location.pathname.startsWith("/groups/")),
     )?.label ||
-    (location.pathname.startsWith("/sessions/") ? "Session Hub" : "StudyPeer");
+    (location.pathname.startsWith("/sessions/")
+      ? "Session Hub"
+      : location.pathname === "/profile"
+        ? "Profile"
+        : "StudyPeer");
 
   useEffect(() => {
     if (sidebarOpen) menu.current?.showModal();

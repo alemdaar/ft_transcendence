@@ -3,11 +3,8 @@ import { UserRound } from "lucide-react";
 
 export default function UserIdentity({ user, compact = false }) {
   const [failedImage, setFailedImage] = useState(null);
-  const name = user.username || user.displayname || user.email || "Student";
-  const showImage =
-    user.authProvider === "42" &&
-    user.avatarUrl &&
-    failedImage !== user.avatarUrl;
+  const name = user.displayname || user.username || user.email || "Student";
+  const showImage = user.avatarUrl && failedImage !== user.avatarUrl;
   return (
     <div className="flex min-w-0 items-center gap-3" title={name}>
       {showImage ? (

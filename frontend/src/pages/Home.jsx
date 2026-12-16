@@ -5,7 +5,7 @@ import HomeOverview from "../components/layout/HomeOverview";
 
 export default function Home() {
   const { user } = useAuth();
-  const name = user?.username || user?.displayname || "Student";
+  const name = user?.displayname || user?.username || "Student";
   return (
     <div className="space-y-6">
       <div className="rounded-2xl bg-brand-700 p-6 text-white sm:p-8">

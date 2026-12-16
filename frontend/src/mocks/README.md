@@ -17,7 +17,7 @@ Group management uses the sample owner (user 65). Study Requests uses the select
 
 Mock email verification uses `123456`; no email is sent. The group fixture covers members and join requests. Creating, deleting, or joining groups must be tested against the real service.
 
-To test on-site approval, select **Student One** and propose a spot and time for **Minishell study meetup**. The helper opens a waiting screen. Select **Student Two**, open **My Activity → My Requests → Review proposal**: **Accept proposal** starts the session; **Decline proposal** reopens the request. My Activity refreshes every 10 seconds while visible. Online claims still start immediately.
+To test on-site approval, select **Student One** and propose a spot and time for **Minishell study meetup**. The proposal appears under **My Activity → Requests I Claimed → Pending**. Select **Student Two**, then open **My Activity → My Requests → Open → Review proposal**. Accept the proposal, then choose **I’m on the way** and **I’ve arrived** to reveal **Mark completed**. Declining the proposal reopens the request. Use **Refresh activity** or **Refresh session** to check for changes made by the other student.
 
 `npm test` runs all automated tests from `mocks/tests`. `study-token` remains the optional manual JWT test mode enabled through `.env.localdev`.
 

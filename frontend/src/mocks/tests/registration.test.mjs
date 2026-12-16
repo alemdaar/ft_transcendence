@@ -15,7 +15,7 @@ const { submitRegistration } = await import(
   "data:text/javascript," + encodeURIComponent(source)
 );
 const input = {
-  email: " Student@student.1337.ma ",
+  email: " Student@example.com ",
   password: "password123",
   confirmpassword: "password123",
 };
@@ -24,13 +24,13 @@ const fail = (status, message, retryAfter) =>
 
 test("new registration proceeds to verification with normalized email only", async () => {
   globalThis.registrationTestRequest = async (body) => {
-    assert.equal(body.email, "student@student.1337.ma");
+    assert.equal(body.email, "student@example.com");
     assert.equal(body.confirmpassword, input.confirmpassword);
     return { message: "Verification required" };
   };
   const state = await submitRegistration(input);
   assert.deepEqual(state, {
-    email: "student@student.1337.ma",
+    email: "student@example.com",
     resumed: false,
     retryAfter: 60,
   });
@@ -45,7 +45,7 @@ test("pending account returns verification navigation state", async () => {
     );
   };
   assert.deepEqual(await submitRegistration(input), {
-    email: "student@student.1337.ma",
+    email: "student@example.com",
     resumed: true,
     retryAfter: 0,
   });
@@ -63,7 +63,7 @@ test("User already exists returns verification state with the entered email", as
     throw fail(409, "User already exists");
   };
   assert.deepEqual(await submitRegistration(input), {
-    email: "student@student.1337.ma",
+    email: "student@example.com",
     resumed: true,
     retryAfter: 0,
   });

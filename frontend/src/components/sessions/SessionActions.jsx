@@ -23,7 +23,7 @@ export default function SessionActions({ request, userId, onUpdated }) {
   const permissions = sessionPermissions(request, userId);
 
   async function run(action) {
-    if (locked.current) return;
+    if (locked.current || (action === "completed" && !permissions.canComplete)) return;
     locked.current = true;
     setBusy(action);
     setError("");
