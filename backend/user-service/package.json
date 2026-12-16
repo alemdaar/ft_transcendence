@@ -34,6 +34,7 @@
     "nodemailer": "^10.0.14",
     "pg": "^8.23.1",
     "sharp": "^0.35.5",
+    "socket.io": "^4.8.4",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -48,6 +49,11 @@
     "prisma": "^7.10.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+      "@prisma/config": {
+          "effect": "3.22.1"
+      }
   },
   "allowScripts": {
     "argon2@0.45.1": true
