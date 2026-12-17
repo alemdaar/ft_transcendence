@@ -1,8 +1,8 @@
 import  {prisma}  from "../instanceDb.js"
 import { fetchedData } from "./FetchB1.js";
 import { IfindPost } from "./FindPost.js";
-import { getTotalXP, calculateStats, getUserBadges, fetchUsers } from "../services/gamification.service.js";
-import { promise } from "zod";
+import { getTotalXP, calculateStats, getUserBadges, getLeaderBoard, fetchUsers } from "../services/gamification.service.js";
+import { promise, success } from "zod";
 
 export const testServer = async (req, res) => {
     console.log('Hi from study server')
@@ -51,7 +51,7 @@ export const mine = async (req, res) => {
       }
     })
     if (!minePosts.length)
-        return res.status(200).json({error: 'No requests Posted From You!'})
+        return res.status(200).json({success: 'No requests Posted From You!'})
     return res.status(200).json({succes: minePosts})
   } catch (error) {
     return res.status(500).json({error: "An error occurred while retrieving data"})
@@ -135,19 +135,61 @@ export const GamifInfo = async (req, res) => {
   const {id} = req.params
   try {
   
-    const userExist = await fetchUsers(req, [id])
-    if (!userExist.length)
-      return res.status(404).json({error: "User not found"})
+    // const userExist = await fetchUsers(req, [id])
+    // if (!userExist.length)
+    //   return res.status(404).json({error: "User not found"})
   
-    const [{totalXp, totalSessions}, userBadges] = await Promise.all([getTotalXP(xp), getUserBadges(id)])
+    const [totalXp, userBadges] = await Promise.all([getTotalXP(id), getUserBadges(id)])
+    
     const stateLvlXp = calculateStats(totalXp)
-
 
     return res.status(200).json({ succes: {totalXp, stateLvlXp, userBadges}})
   } catch (error) {
-      if (error.code === "B1_FETCH_FAILED")
-        return res.status(502).json({error: "Failed to verify user existence"})
       return res.status(500).json({error: "An error occurred while retrieving data"})
   }
 }
 
+export const leaderboard = async (req, res) => {
+
+  try {
+    const topHelper = await getLeaderBoard(req)
+// no users are currently helping
+    if (!topHelper.length)
+      return res.status(200).json({ succes: []})
+
+// i bring only the ids from the helpers
+    const userIds = topHelper.map(users => users.user_id)
+
+    const fetchedData = await fetchUsers(req, userIds)
+
+    const corresUsers = topHelper.map((sortedHelper, index) => {
+
+      // const currHelper = fetchedData.find(user => sortedHelper.user_id === user.id)
+
+      // if array is empty the currhelper will be undefined
+      const currHelper = fetchedData[index]
+
+      // if (!currHelper)
+      //   return null;
+
+      const stats = calculateStats(sortedHelper._sum.amount)
+  
+      return {
+        rank: index + 1,
+        id: sortedHelper.user_id,
+        username: currHelper?.username ?? "Unknown user",
+        avatarUrl: currHelper?.avatarUrl ?? null,
+        totalXp: sortedHelper._sum.amount,
+        totalSessions: sortedHelper._count,
+        level: stats.currLvl.level
+      }
+    })
+// filter users that are not null 
+    // const RightUsers = corresUsers.filter(users => users !== null)
+
+    return res.status(200).json({success: corresUsers})
+  } catch (error) {
+    console.log(error)
+    return res.status(500).json({error: "An error occurred while retrieving data"})
+  }
+}

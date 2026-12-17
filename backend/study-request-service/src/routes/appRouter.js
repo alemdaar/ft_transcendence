@@ -1,6 +1,6 @@
 import express from 'express'
 import {studyReq, claimRequest, CancelUnclaim, PostCompleted, sendMessage, acceptInsite, onTheWay, arrived} from '../controllers/CreateReq.js'
-import {testServer, getAllRequests, viewPost, mine, Iclaimed, GetSessionId, getAllMsg, GamifInfo} from '../controllers/GetRequest.js'
+import {testServer, getAllRequests, viewPost, mine, Iclaimed, GetSessionId, getAllMsg, GamifInfo, leaderboard} from '../controllers/GetRequest.js'
 import { validateStudySchema, paramIdObj, editedPostSchema, SessionMsgObj} from '../validators/request.validator.js'
 import { validate, validateParamId } from '../middleware/validateRequest.js'
 import { authUser } from '../middleware/auth.js'
@@ -49,3 +49,4 @@ routeMe.post('/sessions/:id/arrived', validateParamId(paramIdObj), arrived)
 
 routeMe.get('/gamification/users/:id', validateParamId(paramIdObj), GamifInfo)
 
+routeMe.get('/gamification/leaderboard', leaderboard)
