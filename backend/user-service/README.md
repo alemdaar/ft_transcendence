@@ -60,6 +60,10 @@ The service runs on `http://localhost:3001` by default.
 | TRUST_PROXY | Trusted proxy addresses |
 | AVATAR_UPLOAD_DIR | Optional avatar storage directory |
 | TEST_DATABASE_URL | Optional integration test database connection |
+| GROUP_SERVICE_URL | Internal Group Service origin |
+| STUDY_SERVICE_URL | Internal Study Service origin |
+| GROUP_DELETION_SECRET | Separate backend-only Group Service deletion credential |
+| STUDY_DELETION_SECRET | Separate backend-only Study Service deletion credential |
 
 Generate independent session and JWT secrets:
 
@@ -233,9 +237,33 @@ OAuth-only accounts can establish a password through password recovery.
 
 OAuth-only accounts without a password must have authenticated through 42 within the previous 10 minutes. They do not need to provide `currentPassword`.
 
-Deletion removes the account, associated sessions, pending registration and reset records, and attempts to remove its local avatar.
+Successful requests return HTTP 202 with `{"message":"Account deletion requested"}`.
+The account is marked `DELETION_PENDING`, its authentication version is incremented,
+sessions and password reset records are revoked, and a durable deletion job is created in one transaction.
+Pending accounts cannot log in (including 42 OAuth), reset passwords, issue new JWTs or appear in user lookup.
 
-Other microservices must manage their own related data.
+A background worker is woken after a new deletion request, runs on startup and retries every 60 seconds.
+If it is already processing jobs, newly queued work is picked up on a subsequent run.
+It calls each configured service using:
+
+```http
+DELETE /internal/users/:userId
+Authorization: Bearer <service-specific-deletion-secret>
+```
+
+Only HTTP 204 means that cleanup is complete. Requests have a five-second timeout and do not follow redirects.
+Completion and failures are stored independently for each service. Only unfinished services are retried.
+Once both confirm, B1 removes the local avatar and permanently deletes the user and job.
+If configuration is missing, the initial request returns 503 rather than disabling the account.
+
+**B2/B3 requirements:** Each service authenticates the dedicated backend-only secret, does not expose this route publicly,
+and returns 204 only after committing its own idempotent cleanup (including when already cleaned).
+Each must persist a deleted-user ID/tombstone and reject subsequent user-data writes, including writes using old JWTs.
+The marker, cleanup, and protection against concurrent writes must be coordinated in the service's own database transaction.
+Requests accepted before the service receives the deletion command may still complete; its cleanup must handle them.
+Use a private trusted network and HTTPS on untrusted links; never send these secrets to the frontend.
+B1 does not call other services on normal authenticated requests.
+The frontend must treat 202 as accepted, clear login state, disconnect Socket.IO, and display that deletion is in progress.
 
 ### 42 OAuth
 
@@ -522,7 +550,8 @@ The root Compose configuration currently starts PostgreSQL only.
 - Concurrent avatar replacements or failed cleanup may leave unused files.
 - Uploaded avatars are publicly accessible.
 - Logout does not immediately revoke previously issued JWTs.
-- Other services must independently enforce authorization and account deletion cleanup.
+- Other services must implement and secure the internal deletion endpoint and local deleted-user write protection.
+- The deletion worker is single-instance. Multi-instance deployment requires distributed job claiming.
 
 ## Real-Time Communication
 

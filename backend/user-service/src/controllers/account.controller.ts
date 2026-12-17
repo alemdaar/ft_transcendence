@@ -2,7 +2,10 @@ import type { Request, Response } from "express";
 import type { User } from "../generated/prisma/client";
 import argon2 from "argon2";
 import { profileSchema, changePasswordSchema, deleteAccountSchema, emailSchema, resetPasswordSchema } from "../schema/auth.schema";
-import { updateProfile, changeUserPassword, deleteUserAccount } from "../services/auth.service";
+import { updateProfile, changeUserPassword } from "../services/auth.service";
+import { requestAccountDeletion } from "../services/account-deletion.service";
+import type { Server } from "socket.io";
+import { userRoom } from "../socket";
 import { requestPasswordReset, resetUserPassword } from "../services/password-reset.service";
 import { HttpError } from "../lib/http-error";
 import { destroySession } from "../lib/session";
@@ -73,15 +76,25 @@ export async function deleteAccount(req: Request, res: Response) {
     } else if (req.session.authMethod !== "42" || !req.session.authenticatedAt || Date.now() - req.session.authenticatedAt > 600000) {
         throw new HttpError(403, "Sign in with 42 again before deleting your account.");
     }
-    await deleteUserAccount(user);
+    await requestAccountDeletion(user);
 
-    await removeLocalAvatar(user.avatarUrl, user.id)
-        .catch(error => {
-            console.error("Failed to remove deleted account avatar:", error);
-        });
+    // The job is durable and the account is already revoked.
+    await destroySession(req, res).catch(error => {
+        console.error("Failed to clear session after deletion request:", error);
+        res.clearCookie("ft.sid", { path: "/" });
+    });
 
-    await destroySession(req, res);
-    return res.json({ message: "Account deleted" });
+    const io = req.app.locals.io as Server | undefined;
+    try {
+        io?.in(userRoom(user.id)).disconnectSockets(true);
+    } catch (error) {
+        console.error("Failed to disconnect deleted account sockets:", error);
+    }
+
+    const response = res.status(202).json({ message: "Account deletion requested" });
+    // The HTTP server installs this hook; integration tests invoke the worker explicitly.
+    req.app.locals.runDeletionWorker?.();
+    return response;
 }
 
 export async function uploadAvatar(req: Request, res: Response) {

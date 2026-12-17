@@ -13,6 +13,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum AccountStatus {
+  ACTIVE
+  DELETION_PENDING
+}
+
 model User {
   id Int @id @default(autoincrement())
 
@@ -31,6 +36,8 @@ model User {
   points        Int            @default(0)
   authVersion   Int            @default(0)
   passwordReset PasswordReset?
+  status        AccountStatus @default(ACTIVE)
+  deletionJob   AccountDeletionJob?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -116,4 +123,18 @@ model Message {
   createdAt DateTime @default(now())
 
   @@index([friendshipId, id])
+}
+
+model AccountDeletionJob {
+  userId          Int      @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupsDone      Boolean  @default(false)
+  studyDone       Boolean  @default(false)
+  groupsLastError String?
+  studyLastError  String?
+  attempts        Int      @default(0)
+  nextAttemptAt   DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([nextAttemptAt])
 }

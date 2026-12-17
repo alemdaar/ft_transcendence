@@ -54,8 +54,8 @@ export async function deliverRegistrationCode(email: string, passwordHash?: stri
 }
 
 export const findPendingRegistration = (email: string) => prisma.pendingRegistration.findUnique({ where: { email } });
-export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email } });
-export const findUserById = (id: number) => prisma.user.findUnique({ where: { id } });
+export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email, status: "ACTIVE" } });
+export const findUserById = (id: number) => prisma.user.findUnique({ where: { id, status: "ACTIVE" } });
 
 function profileData(profile: FortyTwoUser) {
     const primaryCampusId = profile.campus_users?.find(c => c.is_primary)?.campus_id;
@@ -154,31 +154,23 @@ export async function findOrCreate42User(profile: FortyTwoUser) {
             }
             user = await tx.user.create({ data: { email, passwordHash: null, ...profileData(profile) } });
         }
+        if (user.status !== "ACTIVE") throw new HttpError(403, "Account deletion pending");
         await tx.pendingRegistration.deleteMany({ where: { email } });
         return user;
     });
 }
 
 export async function updateProfile(user: User, data: { displayname?: string; location?: string | null; avatarUrl?: string | null }) {
-    return prisma.user.update({ where: { id: user.id, authVersion: user.authVersion }, data, select: publicUserSelect });
+    return prisma.user.update({ where: { id: user.id, authVersion: user.authVersion, status: "ACTIVE" }, data, select: publicUserSelect });
 }
 
 export async function changeUserPassword(user: User, passwordHash: string) {
     return withAccountLock(user.email, async tx => {
         const updated = await tx.user.updateMany({
-            where: { id: user.id, authVersion: user.authVersion },
+            where: { id: user.id, authVersion: user.authVersion, status: "ACTIVE" },
             data: { passwordHash, authVersion: { increment: 1 } }
         });
         if (updated.count !== 1) throw new HttpError(401, "Account changed. Please sign in again.");
         await tx.passwordReset.deleteMany({ where: { userId: user.id } });
-    });
-}
-
-export async function deleteUserAccount(user: User) {
-    return withAccountLock(user.email, async tx => {
-        const removed = await tx.user.deleteMany({ where: { id: user.id, authVersion: user.authVersion } });
-        if (removed.count !== 1) throw new HttpError(401, "Account changed. Please sign in again.");
-        await tx.pendingRegistration.deleteMany({ where: { email: user.email } });
-        await tx.$executeRaw`DELETE FROM "user_sessions" WHERE "sess"->>'userId' = ${String(user.id)}`;
     });
 }

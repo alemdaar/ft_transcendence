@@ -6,7 +6,7 @@ export async function sendFriendRequest(senderId: number, receiverId: number) {
         throw new HttpError(400, "Cannot send a friend request to yourself");
 
     const receiver = await prisma.user.findUnique({
-        where: { id: receiverId }
+        where: { id: receiverId, status: "ACTIVE" }
     });
 
     if (!receiver)
@@ -25,7 +25,9 @@ export async function acceptFriendRequest(friendshipId: number, userId: number) 
         where: {
             id: friendshipId,
             receiverId: userId,
-            status: "PENDING"
+            status: "PENDING",
+            sender: { status: "ACTIVE" },
+            receiver: { status: "ACTIVE" }
         },
         data: {
             status: "ACCEPTED"
@@ -84,6 +86,8 @@ export async function listFriends(userId: number) {
     const friendships = await prisma.friendship.findMany({
         where: {
             status: "ACCEPTED",
+            sender: { status: "ACTIVE" },
+            receiver: { status: "ACTIVE" },
             OR: [
                 { senderId: userId },
                 { receiverId: userId }
@@ -121,7 +125,8 @@ export async function listPendingRequests(userId: number) {
     const incoming = await prisma.friendship.findMany({
         where: {
             receiverId: userId,
-            status: "PENDING"
+            status: "PENDING",
+            sender: { status: "ACTIVE" }
         },
         select: {
             id: true,
@@ -139,7 +144,8 @@ export async function listPendingRequests(userId: number) {
     const outgoing = await prisma.friendship.findMany({
         where: {
             senderId: userId,
-            status: "PENDING"
+            status: "PENDING",
+            receiver: { status: "ACTIVE" }
         },
         select: {
             id: true,
