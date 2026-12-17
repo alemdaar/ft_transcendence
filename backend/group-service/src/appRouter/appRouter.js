@@ -1,4 +1,5 @@
 import Router from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { healthcheck } from '../controller/healthcheck.js'
 import { createGroup, getGroups, getOneGroup, deleteGroup} from '../controller/controll_groups.js'
 import { joinGeneralGroup, joinTeamGroup, approveTeamJoin, rejectTeamJoin, getPendingRequest, getGroupMembers } from '../controller/joinGroup.js'
@@ -9,9 +10,17 @@ import * as sch from '../ZODSchema/GroupSchema.js'
 import { requireRole } from '../middleware/requireRole.js';
 
 const appRouter = Router()
+const groupRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many requests, please try again later.' }
+})
 
 appRouter.use(healthcheck)
 
+appRouter.use(groupRateLimit)
 appRouter.use(authenticate)
 
 /*Group create, read, delete (upcoming: update)*/
