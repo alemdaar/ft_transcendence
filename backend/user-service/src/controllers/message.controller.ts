@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { friendshipIdSchema } from "../schema/friendship.schema";
 import { sendMessageSchema, beforeSchema } from "../schema/message.schema";
 import { sendMessage, getMessages } from "../services/message.service";
+import type { Server } from "socket.io";
+import { emitToUser } from "../socket";
 
 export async function createMessage(req: Request, res: Response) {
     const idResult = friendshipIdSchema.safeParse(req.params.id);
@@ -21,12 +23,22 @@ export async function createMessage(req: Request, res: Response) {
 
     const senderId = res.locals.user.id;
 
-    const message = await sendMessage(
+    const { message, recipientId } = await sendMessage(
         idResult.data,
         senderId,
         result.data.content
     );
 
+    const io = req.app.locals.io as Server;
+
+    try {
+        await Promise.all([
+            emitToUser(io, senderId, "message:new", message),
+            emitToUser(io, recipientId, "message:new", message)
+        ]);
+    } catch (error) {
+        console.error("Message delivery failed:", error);
+    }
     return res.status(201).json({ message });
 }
 

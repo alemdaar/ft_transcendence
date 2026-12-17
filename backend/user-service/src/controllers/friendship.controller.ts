@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { friendRequestSchema, friendshipIdSchema } from "../schema/friendship.schema";
 import { sendFriendRequest, acceptFriendRequest, declineFriendRequest,
     cancelFriendRequest, removeFriend, listFriends, listPendingRequests } from "../services/friendship.service";
+import type { Server } from "socket.io";
+import { isUserOnline } from "../socket";
 
 export async function createFriendRequest(req: Request, res: Response) {
     const result = friendRequestSchema.safeParse(req.body);
@@ -82,10 +84,22 @@ export async function deleteFriend(req: Request, res: Response) {
 
 export async function getFriends(req: Request, res: Response) {
     const userId = res.locals.user.id;
+    const io = req.app.locals.io as Server;
 
     const friends = await listFriends(userId);
+    const result = [];
 
-    return res.status(200).json({ friends });
+    for (const entry of friends) {
+        result.push({
+            friendshipId: entry.friendshipId,
+            friend: {
+                ...entry.friend,
+                online: await isUserOnline(io, entry.friend.id)
+            }
+        });
+    }
+
+    return res.status(200).json({ friends: result });
 }
 
 export async function getPendingRequests(req: Request, res: Response) {

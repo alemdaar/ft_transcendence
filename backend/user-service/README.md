@@ -12,6 +12,7 @@ The User Service handles authentication, account management, user profiles and u
 - Nodemailer
 - Multer, Sharp
 - 42 OAuth 2.0
+- Socket.IO
 
 ## Local Setup
 
@@ -93,6 +94,17 @@ JSON requests use `Content-Type: application/json` with a maximum body size of 1
 | GET | `/auth/42` | None | None |
 | GET | `/auth/42/callback` | OAuth state | Query: `code`, `state` |
 | POST | `/users/batch` | Session or JWT | `{ids: [...]}` |
+| GET | `/users/search?q=...` | Session or JWT | None |
+| GET | `/users/:id` | Session or JWT | None |
+| POST | `/friends/requests` | Session | `{receiverId}` |
+| PATCH | `/friends/requests/:id/accept` | Session | None |
+| DELETE | `/friends/requests/:id/decline` | Session | None |
+| DELETE | `/friends/requests/:id/cancel` | Session | None |
+| DELETE | `/friends/:id` | Session | None |
+| GET | `/friends` | Session | None |
+| GET | `/friends/requests` | Session | None |
+| POST | `/friends/:id/messages` | Session | `{content}` |
+| GET | `/friends/:id/messages?before=...` | Session | None |
 
 ## Endpoint Behavior
 
@@ -158,7 +170,7 @@ Profile retrieval and updates return this object inside `{user: ...}`.
 
 - `displayname`: 1–80 characters.
 - `location`: up to 80 characters or null.
-- `avatarUrl`: HTTPS URL up to 2048 characters or null.
+- `avatarUrl`: null only, to remove the current avatar. Use the avatar upload endpoint to set a new image.
 
 At least one field is required. Identity fields, campus and points cannot be modified.
 
@@ -172,6 +184,8 @@ At least one field is required. Identity fields, campus and points cannot be mod
 - Formats: JPEG, PNG, WebP
 - Maximum input pixels: 20 million
 - Output: 512 × 512 WebP, quality 80
+- Rate limit: 5 requests per account per 15 minutes
+- When `avatarUrl` is null, the frontend displays a default avatar.
 
 Returns `200` with `{user: ...}`.
 
@@ -411,6 +425,7 @@ Validation errors may include `details`. Account rate-limit and verification coo
 | change-password | 10/15min | — |
 | delete account | 10/15min | — |
 | 42 OAuth | 30/15min | — |
+| Avatar upload | — | 5/15min |
 
 Shared IP limits:
 
@@ -422,9 +437,7 @@ Account-based limits are stored in PostgreSQL.
 
 ## Frontend Integration
 
-The current Vite configuration proxies `/auth` to port 3001.
-
-If the frontend needs `/users/batch`, also configure a `/users` proxy.
+Configure frontend proxies for `/auth`, `/users`, `/friends` and `/socket.io` to port 3001. Enable WebSocket proxying for `/socket.io`.
 
 Use same-origin requests. Cross-origin credential sharing is not configured.
 
@@ -507,7 +520,30 @@ The root Compose configuration currently starts PostgreSQL only.
 - Avatar storage requires a writable persistent directory.
 - Multi-instance deployments require shared avatar storage.
 - Concurrent avatar replacements or failed cleanup may leave unused files.
-- Avatar uploads have no dedicated rate limiter.
 - Uploaded avatars are publicly accessible.
 - Logout does not immediately revoke previously issued JWTs.
 - Other services must independently enforce authorization and account deletion cleanup.
+
+## Real-Time Communication
+
+Socket.IO uses the existing `ft.sid` session cookie for authentication.
+
+Events sent by the server:
+
+| Event | Payload | Description |
+| --- | --- | --- |
+| `message:new` | Message object | New private message |
+| `presence:changed` | `{userId}` | Refresh friends' online status |
+
+- Send messages through POST /friends/:id/messages.
+- Retrieve message history through GET /friends/:id/messages.
+- History returns up to 50 messages, newest first.
+- Use the optional `before` cursor to retrieve older messages.
+- Only accepted friends can exchange messages.
+- Removing a friendship also deletes its conversation history.
+- Deduplicate received messages by message ID.
+- Refresh message history after reconnecting.
+- GET /friends includes the `friend.online` boolean.
+- Refresh the friends list on presence events and periodically.
+- Disconnect the socket when logging out.
+- Real-time delivery currently supports a single User Service instance.

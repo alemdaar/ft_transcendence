@@ -16,13 +16,19 @@ export async function sendMessage(friendshipId: number, senderId: number, conten
     if (!friendship)
         throw new HttpError(404, "Friendship not found");
 
-    return await prisma.message.create({
+    const recipientId = friendship.senderId === senderId
+        ? friendship.receiverId
+        : friendship.senderId;
+
+    const message = await prisma.message.create({
         data: {
             friendshipId,
             senderId,
             content
         }
     });
+
+    return { message, recipientId };
 }
 
 export async function getMessages(friendshipId: number, userId: number, before?: number) {

@@ -47,13 +47,14 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.0",
+    "socket.io-client": "^4.8.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "overrides": {
-      "@prisma/config": {
-          "effect": "3.22.1"
-      }
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
   },
   "allowScripts": {
     "argon2@0.45.1": true

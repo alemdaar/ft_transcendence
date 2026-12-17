@@ -6,6 +6,8 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { Client } = require("pg");
+const { createServer } = require("node:http");
+const { io: connectSocket } = require("socket.io-client");
 require("dotenv").config({ quiet: true });
 
 function stub(path, exports) {
@@ -21,9 +23,12 @@ test("PostgreSQL authentication integration", async t => {
     await admin.connect();
     const dbName = `user_service_test_${crypto.randomBytes(8).toString("hex")}`;
     let dbCreated = false;
-    let migrationClient, prisma, store, server;
+    let migrationClient, prisma, store, server, io;
     t.after(async () => {
-        if (server) await new Promise(resolve => server.close(resolve));
+        if (io)
+            await new Promise(resolve => io.close(resolve));
+        else if (server)
+            await new Promise(resolve => server.close(resolve));
         if (store) await store.close();
         if (prisma) await prisma.$disconnect();
         if (migrationClient) await migrationClient.end();
@@ -88,7 +93,14 @@ test("PostgreSQL authentication integration", async t => {
     const app = require("../src/app.ts").default;
     prisma = require("../src/lib/prisma.ts").prisma;
     store = require("../src/config/session.ts").sessionStore;
-    server = app.listen(0, "127.0.0.1");
+    const { createSocketServer } = require("../src/socket.ts");
+
+    server = createServer(app);
+    io = createSocketServer(server);
+
+    app.locals.io = io;
+
+    server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}`;
     let ip = 0;
@@ -1371,7 +1383,8 @@ test("PostgreSQL authentication integration", async t => {
                     friend: {
                         id: first.id,
                         username: first.username,
-                        avatarUrl: first.avatarUrl
+                        avatarUrl: first.avatarUrl,
+                        online: false
                     }
                 },
                 {
@@ -1379,7 +1392,8 @@ test("PostgreSQL authentication integration", async t => {
                     friend: {
                         id: second.id,
                         username: second.username,
-                        avatarUrl: second.avatarUrl
+                        avatarUrl: second.avatarUrl,
+                        online: false
                     }
                 }
             ]
@@ -1738,5 +1752,221 @@ test("PostgreSQL authentication integration", async t => {
                 { cookie: senderCookie }
             )).status, 400);
         }
+    });
+
+    await t.test("socket connections require a valid session and allowed origin", async () => {
+        const user = await create("socketuser");
+        const cookie = await loginAs("socketuser");
+
+        async function connect(cookie, origin = "http://localhost:5173") {
+            const socket = connectSocket(base, {
+                transports: ["websocket"],
+                autoConnect: false,
+                reconnection: false,
+                timeout: 3000,
+                extraHeaders: {
+                    Origin: origin,
+                    ...(cookie ? { Cookie: cookie } : {})
+                }
+            });
+
+            let timer;
+
+            try {
+                return await new Promise((resolve, reject) => {
+                    timer = setTimeout(() => {
+                        reject(new Error("Socket test timed out"));
+                    }, 5000);
+
+                    socket.once("connect", () => resolve("connected"));
+
+                    socket.once("connect_error", error => {
+                        resolve(error.message);
+                    });
+
+                    socket.connect();
+                });
+            } finally {
+                clearTimeout(timer);
+                socket.disconnect();
+            }
+        }
+
+        // Valid session
+        assert.equal(await connect(cookie), "connected");
+
+        // No session
+        assert.equal(await connect(), "Not authenticated");
+
+        // Invalid origin
+        assert.equal(
+            await connect(cookie, "https://evil.example"),
+            "websocket error"
+        );
+
+        // Revoke the session
+        await prisma.user.update({
+            where: { id: user.id },
+            data: {
+                authVersion: { increment: 1 }
+            }
+        });
+
+        assert.equal(await connect(cookie), "Session revoked");
+    });
+
+    await t.test("private messages are delivered in real time", async t => {
+        const { once } = require("node:events");
+
+        const sender = await create("livesender");
+        const receiver = await create("livereceiver");
+
+        const senderCookie = await loginAs("livesender");
+        const receiverCookie = await loginAs("livereceiver");
+
+        const friendship = await prisma.friendship.create({
+            data: {
+                senderId: sender.id,
+                receiverId: receiver.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        const socket = connectSocket(base, {
+            transports: ["websocket"],
+            extraHeaders: {
+                Cookie: receiverCookie
+            },
+            autoConnect: false,
+            reconnection: false
+        });
+
+        t.after(() => socket.disconnect());
+
+        const connected = once(socket, "connect", {
+            signal: AbortSignal.timeout(5000)
+        });
+
+        socket.connect();
+        await connected;
+
+        const received = once(socket, "message:new", {
+            signal: AbortSignal.timeout(5000)
+        });
+
+        const [response, [message]] = await Promise.all([
+            request(`/friends/${friendship.id}/messages`, {
+                method: "POST",
+                cookie: senderCookie,
+                body: {
+                    content: "Hello from Socket.IO"
+                }
+            }),
+            received
+        ]);
+
+        assert.equal(response.status, 201);
+        assert.equal(message.id, response.data.message.id);
+        assert.equal(message.senderId, sender.id);
+        assert.equal(message.content, "Hello from Socket.IO");
+
+        await request("/auth/logout", {
+            method: "POST",
+            cookie: receiverCookie
+        });
+
+        const disconnected = once(socket, "disconnect", {
+            signal: AbortSignal.timeout(5000)
+        });
+
+        const [second] = await Promise.all([
+            request(`/friends/${friendship.id}/messages`, {
+                method: "POST",
+                cookie: senderCookie,
+                body: { content: "Second message" }
+            }),
+            disconnected
+        ]);
+
+        assert.equal(second.status, 201);
+        assert.equal(socket.connected, false);
+    });
+
+    await t.test("friends can see online and offline status", async t => {
+        const { once } = require("node:events");
+
+        const user = await create("presenceuser");
+        const friend = await create("presencefriend");
+
+        const userCookie = await loginAs("presenceuser");
+        const friendCookie = await loginAs("presencefriend");
+
+        await prisma.friendship.create({
+            data: {
+                senderId: user.id,
+                receiverId: friend.id,
+                status: "ACCEPTED"
+            }
+        });
+
+        async function connect(cookie) {
+            const socket = connectSocket(base, {
+                transports: ["websocket"],
+                extraHeaders: { Cookie: cookie },
+                autoConnect: false,
+                reconnection: false
+            });
+
+            t.after(() => socket.disconnect());
+
+            const connected = once(socket, "connect", {
+                signal: AbortSignal.timeout(5000)
+            });
+
+            socket.connect();
+            await connected;
+
+            return socket;
+        }
+
+        async function checkStatus(expected) {
+            const response = await request("/friends", {
+                cookie: userCookie
+            });
+
+            assert.equal(response.status, 200);
+            assert.equal(
+                response.data.friends[0].friend.online,
+                expected
+            );
+        }
+
+        const observer = await connect(userCookie);
+
+        await checkStatus(false);
+
+        // Friend connects.
+        const onlineEvent = once(observer, "presence:changed", {
+            signal: AbortSignal.timeout(5000)
+        });
+
+        const friendSocket = await connect(friendCookie);
+
+        const [event] = await onlineEvent;
+
+        assert.equal(event.userId, friend.id);
+
+        await checkStatus(true);
+
+        // Friend disconnects.
+        const offlineEvent = once(observer, "presence:changed", {
+            signal: AbortSignal.timeout(5000)
+        });
+
+        friendSocket.disconnect();
+
+        await offlineEvent;
+
+        await checkStatus(false);
     });
 });
