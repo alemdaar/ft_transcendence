@@ -553,6 +553,31 @@ The root Compose configuration currently starts PostgreSQL only.
 - Other services must implement and secure the internal deletion endpoint and local deleted-user write protection.
 - The deletion worker is single-instance. Multi-instance deployment requires distributed job claiming.
 
+## Friends, Search and Messaging Responses
+
+All `/friends` endpoints require a valid session.
+
+The `:id` parameter in `/friends/:id` and
+`/friends/:id/messages` represents the friendship ID,
+not the friend's user ID.
+
+| Endpoint | Success response |
+| --- | --- |
+| GET /users/search?q=... | 200 `{ users: [...] }` |
+| GET /users/:id | 200 `{ user: {...} }` |
+| POST /friends/requests | 201 `{ friendship: {...} }` |
+| PATCH /friends/requests/:id/accept | 200 `{ friendship: {...} }` |
+| DELETE friend request or friendship | 204 No Content |
+| GET /friends | 200 `{ friends: [...] }` |
+| GET /friends/requests | 200 `{ incoming: [...], outgoing: [...] }` |
+| POST /friends/:id/messages | 201 `{ message: {...} }` |
+| GET /friends/:id/messages | 200 `{ messages: [...] }` |
+
+User search accepts 2–80 characters and returns up to
+20 results matching username or display name.
+
+Messages accept 1–2000 characters.
+
 ## Real-Time Communication
 
 Socket.IO uses the existing `ft.sid` session cookie for authentication.
