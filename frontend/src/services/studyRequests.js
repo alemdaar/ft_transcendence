@@ -17,7 +17,7 @@ export async function getStudyRequests(signal) {
   if (!response.ok) {
     throw new Error(apiErrorMessage(data, "Could not load study requests."));
   }
-  const posts = data?.allPost ?? data?.succes;
+  const posts = data?.allPost ?? data?.succes ?? data?.success;
   if (!Array.isArray(posts))
     throw new Error("The server returned an unexpected response.");
   if (posts.every((post) => Number.isFinite(Date.parse(post.created_at)))) {
