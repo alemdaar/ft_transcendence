@@ -1,16 +1,37 @@
 import type { Request, Response } from "express";
 import type { User } from "../generated/prisma/client";
 import argon2 from "argon2";
-import { profileSchema, changePasswordSchema, deleteAccountSchema, emailSchema, resetPasswordSchema } from "../schema/auth.schema";
-import { updateProfile, changeUserPassword, deleteUserAccount } from "../services/auth.service";
+import { profileSchema, changePasswordSchema, emailSchema, resetPasswordSchema } from "../schema/auth.schema";
+import { updateProfile, changeUserPassword } from "../services/auth.service";
 import { requestPasswordReset, resetUserPassword } from "../services/password-reset.service";
 import { HttpError } from "../lib/http-error";
 import { destroySession } from "../lib/session";
+import { saveAvatar, removeLocalAvatar } from "../services/avatar.service";
 
 export async function editProfile(req: Request, res: Response) {
     const result = profileSchema.safeParse(req.body);
-    if (!result.success) return res.status(400).json({ error: "Invalid profile data", details: result.error.issues });
-    return res.json({ user: await updateProfile(res.locals.user as User, result.data) });
+
+    if (!result.success) {
+        return res.status(400).json({
+            error: "Invalid profile data",
+            details: result.error.issues
+        });
+    }
+
+    const user = res.locals.user as User;
+    const updatedUser = await updateProfile(user, result.data);
+
+    if (
+        result.data.avatarUrl !== undefined &&
+        result.data.avatarUrl !== user.avatarUrl
+    ) {
+        await removeLocalAvatar(user.avatarUrl, user.id)
+            .catch(error => {
+                console.error("Failed to remove previous avatar:", error);
+            });
+    }
+
+    return res.json({ user: updatedUser });
 }
 
 export async function changePassword(req: Request, res: Response) {
@@ -39,18 +60,33 @@ export async function resetPassword(req: Request, res: Response) {
     return res.json({ message: "Password reset. Please sign in again." });
 }
 
-export async function deleteAccount(req: Request, res: Response) {
-    const result = deleteAccountSchema.safeParse(req.body);
-    if (!result.success) return res.status(400).json({ error: "Confirm deletion with confirmation: DELETE", details: result.error.issues });
-    const user = res.locals.user as User;
-    if (user.passwordHash) {
-        if (!result.data.currentPassword || !await argon2.verify(user.passwordHash, result.data.currentPassword)) {
-            throw new HttpError(401, "Incorrect current password");
-        }
-    } else if (req.session.authMethod !== "42" || !req.session.authenticatedAt || Date.now() - req.session.authenticatedAt > 600000) {
-        throw new HttpError(403, "Sign in with 42 again before deleting your account.");
+export async function uploadAvatar(req: Request, res: Response) {
+    if (!req.file) {
+        throw new HttpError(400, "Avatar image is required");
     }
-    await deleteUserAccount(user);
-    await destroySession(req, res);
-    return res.json({ message: "Account deleted" });
+
+    const user = res.locals.user as User;
+    const avatarUrl = await saveAvatar(req.file.buffer, user.id);
+
+    let updatedUser;
+
+    try {
+        updatedUser = await updateProfile(user, { avatarUrl });
+    } catch (error) {
+        // Database update failed: remove the newly uploaded file.
+        await removeLocalAvatar(avatarUrl, user.id)
+            .catch(cleanupError => {
+                console.error("Failed to roll back avatar:", cleanupError);
+            });
+
+        throw error;
+    }
+
+    // Database update succeeded: remove the previous local avatar.
+    await removeLocalAvatar(user.avatarUrl, user.id)
+        .catch(error => {
+            console.error("Failed to remove previous avatar:", error);
+        });
+
+    return res.status(200).json({ user: updatedUser });
 }
