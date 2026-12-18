@@ -1,12 +1,11 @@
 import express from 'express'
 import {studyReq, claimRequest, CancelUnclaim, PostCompleted, sendMessage, acceptInsite, onTheWay, arrived} from '../controllers/CreateReq.js'
-import {testServer, getAllRequests, viewPost, mine, Iclaimed, GetSessionId, getAllMsg} from '../controllers/GetRequest.js'
+import {testServer, getAllRequests, viewPost, mine, Iclaimed, GetSessionId, getAllMsg, GamifInfo, leaderboard} from '../controllers/GetRequest.js'
 import { validateStudySchema, paramIdObj, editedPostSchema, SessionMsgObj} from '../validators/request.validator.js'
 import { validate, validateParamId } from '../middleware/validateRequest.js'
 import { authUser } from '../middleware/auth.js'
 import { editPost } from '../controllers/PatchPost.js'
 import { deltePost } from '../controllers/DeleteReq.js'
-// import { FetchTest } from '../controllers/FetchB1.js'
 
 export const routeMe = express.Router()
 // CHECK USER AUTH
@@ -48,5 +47,6 @@ routeMe.post('/sessions/:id/on-the-way', validateParamId(paramIdObj), onTheWay)
 
 routeMe.post('/sessions/:id/arrived', validateParamId(paramIdObj), arrived)
 
+routeMe.get('/gamification/users/:id', validateParamId(paramIdObj), GamifInfo)
 
-// routeMe.post('/api/users', FetchTest)
+routeMe.get('/gamification/leaderboard', leaderboard)

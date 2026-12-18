@@ -1,6 +1,8 @@
 import  {prisma}  from "../instanceDb.js"
 import { SessionMeetup } from "../validators/request.validator.js";
 import { IfindPost } from "./FindPost.js";
+import { earXpSession, earnBadge } from "../services/gamification.service.js";
+import { promise } from "zod";
 
 export const studyReq = async (req, res) => {
 	const {sub} = req.user
@@ -95,11 +97,18 @@ export const CancelUnclaim = async (req, res) => {
 				where: {
 					id: id,
 					OR: [
-						{status: 'pending'},
-						{helper_id: sub},
-						{asker_id: sub}
-					]
-				},
+					{
+						status: 'pending',
+						asker_id: sub
+					},
+					{
+						status: 'claimed',
+						OR: [
+							{ asker_id: sub },
+							{ helper_id: sub }
+						]
+					}
+				]},
 				data: {
 					status: 'open',
 					helper_id: null,
@@ -138,18 +147,33 @@ export const PostCompleted = async (req, res) => {
 		if (claimedPost.asker_id !== sub)
 			return res.status(403).json({error: 'You are not authorized to perform this action'})
 		
-		await prisma.studentRequest.update({
-			where: {
-				id: id
-			},
-			data:{
-				status: 'completed'
-			}
-		})
-		return res.status(200).json({succes: claimedPost})
+		const done = await prisma.$transaction(async (tx) => {
+			const postComplete = await tx.studentRequest.update({
+				where: {
+					id: id,
+					status: 'claimed'
+				},
+				data:{
+					status: 'completed'
+				}
+			})
+
+			// 2. Advisory lock per helper
+			// kat locki 3la l identifier li 3tinaha helperId, w kathebes chi trans men nefs identifier hta tsali li gbl menha
+			await tx.$queryRaw`
+				SELECT pg_advisory_xact_lock(
+					${postComplete.helper_id}::bigint
+				)::text
+			`;
+			await earXpSession(tx, id, postComplete.helper_id)
+			await earnBadge(tx, postComplete.helper_id)
+			
+			return postComplete;
+		});
+		return res.status(200).json({succes: done})
 	} catch (error) {
 		if (error.code === "P2025")
-        	return res.status(404).json({error: "Post not found"})
+        	return res.status(409).json({error: "Post has changed or is no longer available. Please refresh and try again."})
 		console.log(error)
 		return res.status(500).json({error: 'An error occurred while retrieving data'})
 	}
