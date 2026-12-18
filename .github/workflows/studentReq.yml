@@ -54,7 +54,6 @@ jobs:
   # B2 - Group Service
   # =========================
   groups-part:
-    name: B2 Backend Tests
     runs-on: ubuntu-latest
 
     services:

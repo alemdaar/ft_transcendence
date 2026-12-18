@@ -4,19 +4,12 @@ services:
     container_name: studyreq-db
     restart: always
     environment:
-      POSTGRES_USER: ${POSTGUSER}
-      POSTGRES_PASSWORD: ${POSTGPWD}
-      POSTGRES_DB: ${POSTGRESDB}
+      - POSTGRES_USER
+      - POSTGRES_PASSWORD
+      - POSTGRES_DB
     ports:
-      - "2450:5432"
+      - "${DB_PORT}:5432"
     volumes:
       - ${HOST_DATA_PATH}:/var/lib/postgresql/data
 
-# volumes:
-#   postgres_data:
-#     driver: local
-#     driver_opts:
-#       type: none
-#       o: bind
-#       device: /home/ychedmi/Desktop/testdb
 
