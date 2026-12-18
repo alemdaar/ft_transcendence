@@ -6,8 +6,6 @@ export async function sendMessage(friendshipId: number, senderId: number, conten
         where: {
             id: friendshipId,
             status: "ACCEPTED",
-            sender: { status: "ACTIVE" },
-            receiver: { status: "ACTIVE" },
             OR: [
                 { senderId: senderId },
                 { receiverId: senderId }
@@ -38,8 +36,6 @@ export async function getMessages(friendshipId: number, userId: number, before?:
         where: {
             id: friendshipId,
             status: "ACCEPTED",
-            sender: { status: "ACTIVE" },
-            receiver: { status: "ACTIVE" },
             OR: [
                 { senderId: userId },
                 { receiverId: userId }

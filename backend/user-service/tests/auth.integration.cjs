@@ -90,42 +90,6 @@ test("PostgreSQL authentication integration", async t => {
             force: true
         });
     });
-    // Real HTTP test doubles for the two internal deletion endpoints.
-    const groupCleanupCalls = [];
-    const studyCleanupCalls = [];
-    let failStudyCleanup = false;
-    async function mockCleanupService(secret, calls, shouldFail) {
-        const mock = createServer((req, res) => {
-            const match = /^\/internal\/users\/([1-9][0-9]*)$/.exec(req.url || "");
-            if (req.method !== "DELETE" || !match) {
-                res.writeHead(404).end();
-                return;
-            }
-            if (req.headers.authorization !== `Bearer ${secret}`) {
-                res.writeHead(401).end();
-                return;
-            }
-            calls.push(Number(match[1]));
-            res.writeHead(shouldFail() ? 503 : 204).end();
-        });
-        mock.listen(0, "127.0.0.1");
-        await once(mock, "listening");
-        t.after(async () => {
-            await new Promise(resolve => mock.close(resolve));
-        });
-        return `http://127.0.0.1:${mock.address().port}`;
-    }
-
-    process.env.GROUP_DELETION_SECRET = "test-group-deletion-secret-32-characters";
-    process.env.STUDY_DELETION_SECRET = "test-study-deletion-secret-32-characters";
-    process.env.GROUP_SERVICE_URL = await mockCleanupService(
-        process.env.GROUP_DELETION_SECRET, groupCleanupCalls, () => false
-    );
-    process.env.STUDY_SERVICE_URL = await mockCleanupService(
-        process.env.STUDY_DELETION_SECRET, studyCleanupCalls, () => failStudyCleanup
-    );
-
-    const { processAccountDeletionJobs } = require("../src/services/account-deletion.service.ts");
     const app = require("../src/app.ts").default;
     prisma = require("../src/lib/prisma.ts").prisma;
     store = require("../src/config/session.ts").sessionStore;
@@ -592,36 +556,6 @@ test("PostgreSQL authentication integration", async t => {
         return data.user.avatarUrl;
     }
 
-    await t.test("account deletion removes local avatar", async () => {
-        await create("avatardelete");
-        const cookie = await loginAs("avatardelete");
-
-        const avatarUrl = await uploadCleanupTestAvatar(cookie);
-
-        const { avatarDir } = require("../src/services/avatar.service.ts");
-        const { access } = require("node:fs/promises");
-
-        const filePath = path.join(avatarDir, path.basename(avatarUrl));
-
-        await access(filePath);
-
-        const response = await request("/auth/me", {
-            method: "DELETE",
-            cookie,
-            body: {
-                confirmation: "DELETE",
-                currentPassword: password
-            }
-        });
-
-        assert.equal(response.status, 202);
-        await processAccountDeletionJobs();
-
-        await assert.rejects(access(filePath), {
-            code: "ENOENT"
-        });
-    });
-
     await t.test("removing profile avatar deletes old local avatar", async () => {
         await create("avatarprofile");
         const cookie = await loginAs("avatarprofile");
@@ -1005,125 +939,21 @@ test("PostgreSQL authentication integration", async t => {
         await loginAs("resetstudent", body.password);
     });
 
-    await t.test("account deletion revokes authentication, persists failed cleanup and retries only unfinished services", async () => {
-        const user = await create("deletestudent");
-        const cookie = await loginAs("deletestudent");
-        const otherCookie = await loginAs("deletestudent");
-        const token = await accessToken(cookie);
-        await request("/auth/forgot-password", { body: { email: email("deletestudent") } });
-        const resetToken = lastMail("reset", email("deletestudent"));
-        const observerUser = await prisma.user.findUnique({ where: { email: email("avatarprofile") } });
-        const friendship = await prisma.friendship.create({
-            data: { senderId: user.id, receiverId: observerUser.id, status: "ACCEPTED" }
-        });
-        await prisma.message.create({
-            data: { senderId: user.id, friendshipId: friendship.id, content: "Before deletion" }
-        });
+    await t.test("self-account deletion is not exposed", async () => {
+        const user = await create("selfdelete");
+        const cookie = await loginAs("selfdelete");
 
-        assert.equal((await request("/auth/me", {
-            method: "DELETE", cookie,
-            body: { confirmation: "DELETE", currentPassword: "wrong" }
-        })).status, 401);
-        assert.equal(await prisma.accountDeletionJob.count({ where: { userId: user.id } }), 0);
-
-        // A missing configuration must not lock out the user.
-        const studySecret = process.env.STUDY_DELETION_SECRET;
-        delete process.env.STUDY_DELETION_SECRET;
-        try {
-            assert.equal((await request("/auth/me", {
-                method: "DELETE", cookie,
-                body: { confirmation: "DELETE", currentPassword: password }
-            })).status, 503);
-            assert.equal((await request("/auth/me", { cookie })).status, 200);
-        } finally {
-            process.env.STUDY_DELETION_SECRET = studySecret;
-        }
-
-        assert.equal((await request("/auth/me", {
-            method: "DELETE", cookie,
+        const response = await request("/auth/me", {
+            method: "DELETE",
+            cookie,
             body: { confirmation: "DELETE", currentPassword: password }
-        })).status, 202);
-
-        const pending = await prisma.user.findUnique({ where: { id: user.id } });
-        assert.equal(pending.status, "DELETION_PENDING");
-        assert.ok(pending.authVersion > 0);
-        assert.equal(await prisma.passwordReset.count({ where: { userId: user.id } }), 0);
-        assert.equal((await request("/auth/me", { cookie: otherCookie })).status, 401);
-        assert.equal((await request("/auth/me", { headers: bearer(token) })).status, 401);
-        assert.equal((await request("/auth/token", { method: "POST", cookie: otherCookie })).status, 401);
-        assert.equal((await request("/auth/login", {
-            body: { email: email("deletestudent"), password }
-        })).status, 401);
-
-        const mailCount = emails.length;
-        assert.equal((await request("/auth/forgot-password", {
-            body: { email: email("deletestudent") }
-        })).status, 200);
-        assert.equal(emails.length, mailCount);
-        assert.equal((await request("/auth/reset-password", {
-            body: { token: resetToken, password, confirmpassword: password }
-        })).status, 400);
-
-        const observer = await loginAs("avatarprofile");
-        assert.equal((await request(`/users/${user.id}`, { cookie: observer })).status, 404);
-        const batch = await request("/users/batch", { cookie: observer, body: { ids: [user.id] } });
-        assert.equal(batch.status, 200);
-        assert.deepEqual(batch.data, []);
-        const friends = await request("/friends", { cookie: observer });
-        assert.equal(friends.status, 200);
-        assert.ok(!friends.data.friends.some(entry => entry.friend.id === user.id));
-        assert.equal((await request(`/friends/${friendship.id}/messages`, {
-            cookie: observer
-        })).status, 404);
-
-        const previousProfile = oauthProfile;
-        oauthProfile = profile("deletestudent");
-        try {
-            const start = await request("/auth/42");
-            const state = new URL(start.headers.get("location")).searchParams.get("state");
-            assert.equal((await request(`/auth/42/callback?code=test&state=${state}`, {
-                cookie: start.cookie
-            })).status, 403);
-        } finally {
-            oauthProfile = previousProfile;
-        }
-
-        failStudyCleanup = true;
-        try {
-            await processAccountDeletionJobs();
-            const job = await prisma.accountDeletionJob.findUnique({ where: { userId: user.id } });
-            assert.equal(job.groupsDone, true);
-            assert.equal(job.studyDone, false);
-            assert.equal(job.studyLastError, "HTTP 503");
-            assert.equal(job.attempts, 1);
-            assert.ok(job.nextAttemptAt > new Date());
-            assert.equal(groupCleanupCalls.filter(id => id === user.id).length, 1);
-            assert.equal(studyCleanupCalls.filter(id => id === user.id).length, 1);
-            assert.equal(await prisma.user.count({ where: { id: user.id } }), 1);
-
-            // Not due yet: no repeated network request.
-            await processAccountDeletionJobs();
-            assert.equal(studyCleanupCalls.filter(id => id === user.id).length, 1);
-        } finally {
-            failStudyCleanup = false;
-        }
-
-        // Simulate the next scheduled minute without a real 60-second wait.
-        await prisma.accountDeletionJob.update({
-            where: { userId: user.id },
-            data: { nextAttemptAt: new Date(0) }
         });
-        await processAccountDeletionJobs();
-
-        assert.equal(groupCleanupCalls.filter(id => id === user.id).length, 1);
-        assert.equal(studyCleanupCalls.filter(id => id === user.id).length, 2);
-        assert.equal(await prisma.user.count({ where: { id: user.id } }), 0);
-        assert.equal(await prisma.accountDeletionJob.count({ where: { userId: user.id } }), 0);
-        assert.equal(await prisma.friendship.count({ where: { id: friendship.id } }), 0);
-        assert.equal(await prisma.message.count({ where: { friendshipId: friendship.id } }), 0);
+        assert.equal(response.status, 404);
+        assert.equal((await request("/auth/me", { cookie })).status, 200);
+        assert.equal(await prisma.user.count({ where: { id: user.id } }), 1);
     });
 
-    await t.test("OAuth state is checked, frontend redirect is configured, and OAuth-only deletion requires recent login", async () => {
+    await t.test("OAuth state is checked and frontend redirect is configured", async () => {
         assert.equal((await request("/auth/42/callback?code=test&state=bad")).status, 400);
         const start = await request("/auth/42");
         const state = new URL(start.headers.get("location")).searchParams.get("state");
@@ -1134,15 +964,7 @@ test("PostgreSQL authentication integration", async t => {
         const user = await prisma.user.findUnique({ where: { email: email("oauthstudent") } });
         assert.equal(user.passwordHash, null);
         assert.equal((await request(`/auth/42/callback?code=test&state=${state}`, { cookie })).status, 400);
-        await prisma.$executeRaw`UPDATE "user_sessions" SET "sess" = jsonb_set("sess"::jsonb, '{authenticatedAt}', '0'::jsonb)::json WHERE "sess"->>'userId' = ${String(user.id)}`;
-        assert.equal((await request("/auth/me", { method: "DELETE", cookie, body: { confirmation: "DELETE" } })).status, 403);
-        const freshStart = await request("/auth/42", { cookie });
-        const freshState = new URL(freshStart.headers.get("location")).searchParams.get("state");
-        const fresh = await request(`/auth/42/callback?code=test&state=${freshState}`, { cookie: freshStart.cookie || cookie });
-        assert.equal(fresh.status, 302);
-        assert.equal((await request("/auth/me", { method: "DELETE", cookie: fresh.cookie, body: { confirmation: "DELETE" } })).status, 202);
-        await processAccountDeletionJobs();
-        assert.equal(await prisma.user.count({ where: { id: user.id } }), 0);
+        assert.equal((await request("/auth/me", { cookie })).status, 200);
         oauthProfile = { ...profile("outsider"), email: "outsider@example.com" };
         const outsider = await request("/auth/42");
         const outsiderState = new URL(outsider.headers.get("location")).searchParams.get("state");

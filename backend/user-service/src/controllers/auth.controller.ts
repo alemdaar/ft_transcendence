@@ -110,7 +110,7 @@ export async function callback42(req: Request, res: Response) {
     const user = registration
         ? await completeRegistration(registration, profile)
         : await findOrCreate42User(profile);
-    await signIn(req, user, "42");
+    await signIn(req, user);
     return res.redirect(302, frontendUrl.href);
 }
 
@@ -121,7 +121,7 @@ export async function login(req: Request, res: Response) {
     if (!user?.passwordHash || !await argon2.verify(user.passwordHash, result.data.password)) {
         throw new HttpError(401, "Invalid email or password");
     }
-    await signIn(req, user, "password");
+    await signIn(req, user);
     return res.status(200).json({ message: "Login successful", user: publicUser(user) });
 }
 

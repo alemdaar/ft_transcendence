@@ -3,7 +3,7 @@ import { HttpError } from "../lib/http-error";
 
 export function findUsersByIds(ids: number[]) {
     return prisma.user.findMany({
-        where: { id: { in: ids }, status: "ACTIVE" },
+        where: { id: { in: ids } },
         select: { id: true, username: true, avatarUrl: true }
     });
 }
@@ -12,7 +12,6 @@ export async function searchUsers(query: string, userId: number) {
     return await prisma.user.findMany({
         where: {
             id: { not: userId },
-            status: "ACTIVE",
             OR: [
                 {
                     username: {
@@ -41,7 +40,7 @@ export async function searchUsers(query: string, userId: number) {
 
 export async function getPublicProfile(userId: number) {
     const user = await prisma.user.findUnique({
-        where: { id: userId, status: "ACTIVE" },
+        where: { id: userId },
         select: {
             id: true,
             username: true,

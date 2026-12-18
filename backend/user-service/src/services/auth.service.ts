@@ -54,8 +54,8 @@ export async function deliverRegistrationCode(email: string, passwordHash?: stri
 }
 
 export const findPendingRegistration = (email: string) => prisma.pendingRegistration.findUnique({ where: { email } });
-export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email, status: "ACTIVE" } });
-export const findUserById = (id: number) => prisma.user.findUnique({ where: { id, status: "ACTIVE" } });
+export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email } });
+export const findUserById = (id: number) => prisma.user.findUnique({ where: { id } });
 
 function profileData(profile: FortyTwoUser) {
     const primaryCampusId = profile.campus_users?.find(c => c.is_primary)?.campus_id;
@@ -154,20 +154,19 @@ export async function findOrCreate42User(profile: FortyTwoUser) {
             }
             user = await tx.user.create({ data: { email, passwordHash: null, ...profileData(profile) } });
         }
-        if (user.status !== "ACTIVE") throw new HttpError(403, "Account deletion pending");
         await tx.pendingRegistration.deleteMany({ where: { email } });
         return user;
     });
 }
 
 export async function updateProfile(user: User, data: { displayname?: string; location?: string | null; avatarUrl?: string | null }) {
-    return prisma.user.update({ where: { id: user.id, authVersion: user.authVersion, status: "ACTIVE" }, data, select: publicUserSelect });
+    return prisma.user.update({ where: { id: user.id, authVersion: user.authVersion }, data, select: publicUserSelect });
 }
 
 export async function changeUserPassword(user: User, passwordHash: string) {
     return withAccountLock(user.email, async tx => {
         const updated = await tx.user.updateMany({
-            where: { id: user.id, authVersion: user.authVersion, status: "ACTIVE" },
+            where: { id: user.id, authVersion: user.authVersion },
             data: { passwordHash, authVersion: { increment: 1 } }
         });
         if (updated.count !== 1) throw new HttpError(401, "Account changed. Please sign in again.");

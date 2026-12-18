@@ -51,8 +51,3 @@ export const resetPasswordSchema = z.object({
 }).refine(data => data.password === data.confirmpassword, {
     message: "Passwords do not match", path: ["confirmpassword"]
 });
-
-export const deleteAccountSchema = z.object({
-    confirmation: z.literal("DELETE"),
-    currentPassword: z.string().min(1).max(128).optional()
-});

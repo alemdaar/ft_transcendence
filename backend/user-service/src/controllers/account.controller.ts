@@ -1,16 +1,11 @@
 import type { Request, Response } from "express";
 import type { User } from "../generated/prisma/client";
 import argon2 from "argon2";
-import { profileSchema, changePasswordSchema, deleteAccountSchema, emailSchema, resetPasswordSchema } from "../schema/auth.schema";
+import { profileSchema, changePasswordSchema, emailSchema, resetPasswordSchema } from "../schema/auth.schema";
 import { updateProfile, changeUserPassword } from "../services/auth.service";
-import { requestAccountDeletion } from "../services/account-deletion.service";
-import type { Server } from "socket.io";
-import { userRoom } from "../socket";
 import { requestPasswordReset, resetUserPassword } from "../services/password-reset.service";
 import { HttpError } from "../lib/http-error";
 import { destroySession } from "../lib/session";
-import { unlink } from "node:fs/promises";
-import path from "node:path";
 import { saveAvatar, removeLocalAvatar } from "../services/avatar.service";
 
 export async function editProfile(req: Request, res: Response) {
@@ -63,38 +58,6 @@ export async function resetPassword(req: Request, res: Response) {
     await resetUserPassword(result.data.token, await argon2.hash(result.data.password));
     await destroySession(req, res);
     return res.json({ message: "Password reset. Please sign in again." });
-}
-
-export async function deleteAccount(req: Request, res: Response) {
-    const result = deleteAccountSchema.safeParse(req.body);
-    if (!result.success) return res.status(400).json({ error: "Confirm deletion with confirmation: DELETE", details: result.error.issues });
-    const user = res.locals.user as User;
-    if (user.passwordHash) {
-        if (!result.data.currentPassword || !await argon2.verify(user.passwordHash, result.data.currentPassword)) {
-            throw new HttpError(401, "Incorrect current password");
-        }
-    } else if (req.session.authMethod !== "42" || !req.session.authenticatedAt || Date.now() - req.session.authenticatedAt > 600000) {
-        throw new HttpError(403, "Sign in with 42 again before deleting your account.");
-    }
-    await requestAccountDeletion(user);
-
-    // The job is durable and the account is already revoked.
-    await destroySession(req, res).catch(error => {
-        console.error("Failed to clear session after deletion request:", error);
-        res.clearCookie("ft.sid", { path: "/" });
-    });
-
-    const io = req.app.locals.io as Server | undefined;
-    try {
-        io?.in(userRoom(user.id)).disconnectSockets(true);
-    } catch (error) {
-        console.error("Failed to disconnect deleted account sockets:", error);
-    }
-
-    const response = res.status(202).json({ message: "Account deletion requested" });
-    // The HTTP server installs this hook; integration tests invoke the worker explicitly.
-    req.app.locals.runDeletionWorker?.();
-    return response;
 }
 
 export async function uploadAvatar(req: Request, res: Response) {
