@@ -47,8 +47,8 @@ export const fetchProfiles = async (authHeader, items, idField = 'userID') => {
 		}
 
 		const itemsWithProfiles = items.map((item) => {
-			const currentProfile = profiles.find(pr => pr.id === item[idField]) 
-			|| {"id": `${item[idField]}`, "username": "Unknown user", "avatarUrl": null}
+			const currentProfile = profiles.find(pr => pr.id === item[idField])
+			|| {"id": null, "username": "Unknown user", "avatarUrl": null}
 			return {...item, profile: currentProfile}
 		})
 		return {ProfilesLoaded: true, data: itemsWithProfiles}

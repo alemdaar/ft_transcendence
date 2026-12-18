@@ -194,7 +194,6 @@ DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${POS
 
 # Authentication & Inter-Service
 JWT_SECRET="your_shared_jwt_secret"
-USER_SERVICE_URL="http://localhost:3000"
 ```
 
 ### 2. Start PostgreSQL & Sync Prisma Schema
@@ -206,8 +205,8 @@ npm install
 # 2. Start the PostgreSQL 17 container
 docker compose up -d
 
-# 3. Apply Prisma migrations & generate the client
-npx prisma migrate dev
+# 3. Push the Prisma schema to the database & generate the client
+npx prisma db push
 ```
 
 ### 3. Run the Server
