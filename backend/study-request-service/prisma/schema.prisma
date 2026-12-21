@@ -11,75 +11,88 @@ enum RequestMode {
   online
   insite
 }
+
 enum campusField {
   Rabat
   Tétouan
   Benguerir
   Khouribga
 }
+
 enum RequestStatus {
   open
   claimed
   pending
   completed
-  cancelled
+}
+
+model StudySession {
+  id         Int @id @default(autoincrement())
+  request_id Int @unique
+  helper_id  Int
+
+  request StudentRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
+
+  meetup   SessionMeetup?
+  messages SessionMessage[]
+
+  created_at DateTime @default(now()) @db.Timestamptz(0)
+
+  @@index([helper_id])
+  @@map("study_sessions")
 }
 
 model StudentRequest {
-  id          Int        @id @default(autoincrement())
+  id          Int           @id @default(autoincrement())
   asker_id    Int
-  helper_id   Int?       // Nullable
   topic       String        @db.VarChar(100)
   description String        @db.VarChar(255)
   mode        RequestMode
   status      RequestStatus @default(open)
   campus      campusField?
   created_at  DateTime      @db.Timestamptz(0)
-  updated_at  DateTime      @db.Timestamptz(0) @updatedAt
+  updated_at  DateTime      @updatedAt @db.Timestamptz(0)
 
-  meetup      SessionMeetup?
-  messages    SessionMessage[]
+  session StudySession?
 
   @@map("students-request")
 }
 
-
 model SessionMeetup {
-  id             Int   @id @default(autoincrement())
-  
+  id Int @id @default(autoincrement())
+
   // The Foreign Key and 1-to-1 Unique constraint
-  request_id     Int   @unique
-  request        StudentRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
-  
+  session_id Int          @unique
+  session    StudySession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
   specificSpot   String   @db.VarChar(100)
   meetTime       DateTime @db.Time(0)
   asker_on_way   Boolean  @default(false)
   asker_arrived  Boolean  @default(false)
   helper_on_way  Boolean  @default(false)
   helper_arrived Boolean  @default(false)
-  
-  created_at     DateTime @default(now()) @db.Timestamptz
-  
+
+  created_at DateTime @default(now()) @db.Timestamptz
+
   // Maps this Prisma model strictly to your lowercase SQL table name
   @@map("sessions_meetup")
 }
 
-
 model SessionMessage {
-  id         Int   @id @default(autoincrement())
-  
+  id Int @id @default(autoincrement())
+
   // Standard Foreign Key (No @unique constraint means 1-to-Many)
-  request_id Int
-  request    StudentRequest @relation(fields: [request_id], references: [id], onDelete: Cascade)
-  
+  session_id Int
+  session    StudySession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+
   sender_id  Int
   text       String   @db.VarChar(500)
   created_at DateTime @default(now()) @db.Timestamptz
 
+  @@index([session_id])
   // Maps this Prisma model strictly to your lowercase SQL table name
   @@map("session_messages")
 }
-
 
 model PointEvent {
   id         Int      @id @default(autoincrement())
