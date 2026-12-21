@@ -14,10 +14,6 @@ export function userRoom(userId: number): string {
 
 export function createSocketServer(httpServer: HttpServer) {
     const io = new Server(httpServer, {
-        cors: {
-            origin: frontendUrl.origin,
-            credentials: true
-        },
         allowRequest: (req, callback) => {
             const origin = req.headers.origin;
 
