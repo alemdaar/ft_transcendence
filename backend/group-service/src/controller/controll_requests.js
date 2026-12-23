@@ -46,6 +46,9 @@ export const joinTeamGroup = async (req, res) => {
 		})
 		return res.status(201).json({ message: "Join request sent successfully. Waiting for owner approval." })
 	} catch (error) {
+		if (error.code === 'P2002') {
+  			return res.status(409).json({ error: 'you have already a PENDING request to join this group.' })
+		}
 		console.error(error)
 		return res.status(500).json({ error: 'Unexpected error, try later...' })
 	}
@@ -123,7 +126,6 @@ export const approveTeamJoin = async (req, res) => {
 				}
 			})
 		})
-		
 		return res.status(201).json({message: 'Join request approved successfully. User is now a member.'})
 		
 	} catch (error) {

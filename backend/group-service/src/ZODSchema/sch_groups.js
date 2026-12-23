@@ -9,7 +9,7 @@ const INT_MAX = 2_147_483_647n
 */
 const positiveInt = (name) => {
 
-	const msg = `${name} must be a positif number.`
+	const msg = `${name} must be a positive number.`
 
 	return z.string({ error: msg })
 		.refine((v) => /^\d+$/.test(v) && BigInt(v) >= 1n, { error: msg, abort: true })
@@ -23,7 +23,7 @@ export const GroupSchema = z.object({
 	name: z.string().trim().min(3).max(30),
 	type: z.enum(['general', 'team']),
 	description: z.string().trim().max(300).optional(),
-	memberLimit: z.number().positive().min(2).max(6).optional()
+	memberLimit: z.number().int().positive().min(2).max(6).optional()
 }).refine(
 	(data) => data.type !== 'team' || data.memberLimit !== undefined,
 	{
@@ -47,7 +47,8 @@ export const uptBodySchema = z.object({
 )
 
 export const pageQuerySchema = z.object({
-	page: positiveInt("Page").optional()
+	page: positiveInt("Page").optional(),
+	search: z.string().trim().optional()
 })
 
 export const idParamSchema = z.object({
@@ -102,7 +103,7 @@ export const addRscSchema = z.object({
 )
 
 export const resourceQuerySchema = z.object({
-  type: z.enum(['NOTE', 'LINK']).optional(),
+  type: z.enum(['NOTE', 'LINK', 'FILE']).optional(),
   category: ResourceCategoryEnum.optional(),
 })
 
@@ -126,3 +127,14 @@ export const addFileResourceSchema = z.object({
 	description: z.string().trim().max(300)
 	.transform((val) => (val === '' ? null : val)).nullable().optional(),
 }).strict()
+
+// =========================================================================
+// MESSAGES SCHEMAS
+// =========================================================================
+
+export const messageQuerySchema = z.object({
+	before: positiveInt('beforeQuery').optional(),
+	limit: positiveInt('limitQuery')
+	.refine((v) => v <= 100, { error: 'limit cannot exceed 100.' })
+	.optional()
+})

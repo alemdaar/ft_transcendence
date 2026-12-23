@@ -27,7 +27,13 @@ export const fetchProfiles = async (authHeader, items, idField = 'userID') => {
 		return { ProfilesLoaded: false, data: [] }
 	}
 
+	// extract only userIds from items (members/requests/resources...)
+	// and remove duplicate with new set()
+	// knowing that a user can add more than one resource in a group
+	// and with spread operator (...) and array operator []
+	// transform the set to an array easily
 	const ArrayIds = [...new Set(items.map(item => item[idField]))]
+	
 	try {
 		const response = await fetch('http://localhost:3000/users/batch', {
 			method: "POST",

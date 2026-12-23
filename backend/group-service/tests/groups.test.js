@@ -109,6 +109,17 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
 				.set('Authorization', `bearer ${ownerToken}`)
 				.expect(200);
 		});
+
+		it('400 Bad Request with JSON error when request body is malformed JSON', async () => {
+			const res = await request(app)
+				.post('/groups')
+				.set('Authorization', `Bearer ${ownerToken}`)
+				.set('Content-Type', 'application/json')
+				.send('{"name": "broken json"')
+				.expect(400)
+				.expect('content-type', /json/);
+			assert.ok(res.body?.error);
+		});
 	});
 
 	// =========================================================================
@@ -158,6 +169,38 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
 				.set('Authorization', `Bearer ${ownerToken}`)
 				.send({ name: 'Team Limit One', type: 'team', memberLimit: 1 })
 				.expect(400);
+		});
+
+		it('400 Bad Request when team group memberLimit is not an integer or exceeds max (6)', async () => {
+			const resDecimal = await request(app)
+				.post('/groups')
+				.set('Authorization', `Bearer ${ownerToken}`)
+				.send({ name: 'Team Decimal Limit', type: 'team', memberLimit: 2.5 })
+				.expect(400);
+			assert.ok(resDecimal.body?.error?.memberLimit);
+
+			const resTooHigh = await request(app)
+				.post('/groups')
+				.set('Authorization', `Bearer ${ownerToken}`)
+				.send({ name: 'Team Limit Seven', type: 'team', memberLimit: 7 })
+				.expect(400);
+			assert.ok(resTooHigh.body?.error?.memberLimit);
+		});
+
+		it('400 Bad Request when name exceeds 30 characters or description exceeds 300 characters', async () => {
+			const resName = await request(app)
+				.post('/groups')
+				.set('Authorization', `Bearer ${ownerToken}`)
+				.send({ name: 'a'.repeat(31), type: 'general' })
+				.expect(400);
+			assert.ok(resName.body?.error?.name);
+
+			const resDesc = await request(app)
+				.post('/groups')
+				.set('Authorization', `Bearer ${ownerToken}`)
+				.send({ name: 'Valid Desc Test', type: 'general', description: 'd'.repeat(301) })
+				.expect(400);
+			assert.ok(resDesc.body?.error?.description);
 		});
 
 		it('400 Bad Request when general group includes memberLimit', async () => {
@@ -292,6 +335,98 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
 
 			assert.equal(page2Res.body.pagination.currentPage, 2);
 			assert.equal(page2Res.body.pagination.hasPrevPage, true);
+		});
+
+		it('400 Bad Request for repeated search, page, scope, or type query parameters', async () => {
+			for (const query of [
+				'scope=discover&search=a&search=b',
+				'scope=discover&page=1&page=2',
+				'scope=discover&scope=mine',
+				'scope=discover&type=team&type=general',
+			]) {
+				const res = await request(app)
+					.get(`/groups?${query}`)
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.expect(400);
+				assertErrorString(res);
+			}
+		});
+
+		it('200 OK — whitespace-only search is trimmed and returns unfiltered discover count', async () => {
+			const allRes = await request(app)
+				.get('/groups?scope=discover')
+				.set('Authorization', `Bearer ${rabatStudentToken}`)
+				.expect(200);
+
+			const spacesRes = await request(app)
+				.get('/groups?scope=discover&search=%20%20')
+				.set('Authorization', `Bearer ${rabatStudentToken}`)
+				.expect(200);
+
+			assert.equal(spacesRes.body.pagination.totalGroups, allRes.body.pagination.totalGroups);
+		});
+
+		it('200 OK — scope=pending returns array and pagination metadata', async () => {
+			const res = await request(app)
+				.get('/groups?scope=pending')
+				.set('Authorization', `Bearer ${tetouanToken}`)
+				.expect(200);
+
+			assert.ok(Array.isArray(res.body?.data));
+			assert.ok(res.body?.pagination);
+		});
+
+		it('200 OK — sort=oldest orders older groups before newer groups', async () => {
+			const tag = `SortCheck${Date.now()}`; // 22 chars (name max is 30)
+			let olderId;
+			let newerId;
+
+			try {
+				const resOlder = await request(app)
+					.post('/groups')
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.send({ name: `${tag} A`, type: 'general' })
+					.expect(201);
+				olderId = extractGroup(resOlder.body).id;
+
+				await new Promise((resolve) => setTimeout(resolve, 25));
+
+				const resNewer = await request(app)
+					.post('/groups')
+					.set('Authorization', `Bearer ${ownerToken}`)
+					.send({ name: `${tag} B`, type: 'general' })
+					.expect(201);
+				newerId = extractGroup(resNewer.body).id;
+
+				const newestRes = await request(app)
+					.get('/groups')
+					.query({ scope: 'discover', search: tag })
+					.set('Authorization', `Bearer ${rabatStudentToken}`)
+					.expect(200);
+
+				const oldestRes = await request(app)
+					.get('/groups')
+					.query({ scope: 'discover', search: tag, sort: 'oldest' })
+					.set('Authorization', `Bearer ${rabatStudentToken}`)
+					.expect(200);
+
+				assert.deepEqual(
+					newestRes.body.data.map((g) => g.id),
+					[newerId, olderId]
+				);
+				assert.deepEqual(
+					oldestRes.body.data.map((g) => g.id),
+					[olderId, newerId]
+				);
+			} finally {
+				for (const id of [olderId, newerId]) {
+					if (id) {
+						await request(app)
+							.delete(`/groups/${id}`)
+							.set('Authorization', `Bearer ${ownerToken}`);
+					}
+				}
+			}
 		});
 	});
 
@@ -2741,7 +2876,9 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
 				assert.equal(res.headers['x-content-type-options'], 'nosniff');
 				assert.ok(res.headers['content-type']?.includes('application/pdf'));
 				assert.ok(res.headers['content-disposition']?.startsWith('attachment;'));
-				assert.ok(res.headers['content-disposition']?.includes('filename="architecture.pdf"'));
+				assert.ok(/filename="?architecture\.pdf"?/.test(res.headers['content-disposition']),
+					`Got Content-Disposition: ${res.headers['content-disposition']}`
+				);
 				assert.equal(Buffer.compare(res.body, samplePdfBytes), 0);
 			});
 
@@ -2756,8 +2893,8 @@ describe('B2 Groups Microservice — Complete Endpoint & Edge-Case Suite', () =>
 				assert.ok(res.headers['content-type']?.includes('text/plain'));
 				assert.ok(disposition?.startsWith('attachment;'));
 				assert.ok(
-					disposition?.includes('filename="My _Final_ Notes é.txt"'),
-					`Expected sanitized quotes in Content-Disposition, got: ${disposition}`
+					disposition?.includes('filename="My \\"Final\\" Notes ?.txt"'),
+					`Expected escaped quotes and ASCII fallback in Content-Disposition, got: ${disposition}`
 				);
 				assert.ok(disposition?.includes("filename*=UTF-8''"));
 			});

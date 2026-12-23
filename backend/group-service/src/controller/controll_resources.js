@@ -40,6 +40,7 @@ export const addFileResource = async (req, res) => {
 	}
 
 	try {
+		// transform latin1 to utf8, multer saves the origialname as latin1
 		const originalName = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
 		const resource = await db.resources.create({
 		    data: {
@@ -159,23 +160,17 @@ export const getFileResource = async (req, res) => {
 		const file_exists = await access(path.resolve(resource.content)).then(() => true).catch(() => false)
 		if (!file_exists)
 			return res.status(404).json({error: 'File not found!'})
-		// Replace quotes and newlines with '_' so an uploaded filename cannot break the HTTP header
-		const safeName = (resource.fileName || 'file').replace(/["\r\n]/g, '_')
 
+		const uploadDir = path.resolve('uploads/resources')
+		const diskFile = path.basename(resource.content)
 		// Prevent browsers from MIME-sniffing (stops disguised HTML/text files from executing as scripts)
 		res.setHeader('X-Content-Type-Options', 'nosniff')
 
 		// Tell the browser the file's real MIME type (fall back to generic binary if missing)
 		res.setHeader('Content-Type', resource.mimeType || 'application/octet-stream')
 
-		// Force a direct download ('attachment') with the original human-readable filename
-		//    - filename="..."  -> standard fallback
-		//    - filename*=UTF-8''... -> preserves spaces, accents, and non-English characters
-		res.setHeader(
-		  'Content-Disposition',
-		  `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}`
-		)
-		return res.sendFile(path.resolve(resource.content))
+		res.setHeader('Cache-Control', 'no-store')
+		return res.download(diskFile, resource.fileName || 'file', {root: uploadDir})
 	} catch (error) {
 		return handleError(res, error, 'Resource not found!')
 	}

@@ -41,6 +41,9 @@ export const joinGeneralGroup = async (req, res) => {
 		})
 		return res.status(200).json({message: "Successfully joined the group."})
 	} catch (error) {
+		if (error.code === 'P2002') {
+  			return res.status(409).json({ error: 'User is already a member' })
+		}
 		console.error(error)
 		return res.status(500).json({error: 'Unexpected error, try later...'})
 	}
