@@ -39,24 +39,49 @@ export async function read42Json(response: Response): Promise<unknown> {
     }
 }
 
+async function requestNewToken(): Promise<string> {
+    const clientId = process.env.FORTYTWO_CLIENT_ID;
+    const clientSecret = process.env.FORTYTWO_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret)
+        throw new HttpError(503, "42 API is not configured");
+
+    const response = await fetch42("/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            grant_type: "client_credentials",
+            client_id: clientId,
+            client_secret: clientSecret
+        })
+    });
+
+    if (!response.ok)
+        throw new HttpError(502, "42 app authentication failed");
+
+    const data = z.object({
+        access_token: z.string().min(1),
+        expires_in: z.number().positive()
+    }).safeParse(await read42Json(response));
+
+    if (!data.success)
+        throw new HttpError(502, "Invalid 42 token data");
+
+    cachedToken = data.data.access_token;
+    tokenExpiresAt = Date.now() + Math.max(0, data.data.expires_in - 30) * 1000;
+
+    return cachedToken;
+}
+
 async function get42AppToken(): Promise<string> {
-    if (cachedToken && Date.now() < tokenExpiresAt) return cachedToken;
-    if (pendingTokenRequest) return pendingTokenRequest;
-    pendingTokenRequest = (async () => {
-        const clientId = process.env.FORTYTWO_CLIENT_ID;
-        const clientSecret = process.env.FORTYTWO_CLIENT_SECRET;
-        if (!clientId || !clientSecret) throw new HttpError(503, "42 API is not configured");
-        const response = await fetch42("/oauth/token", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret })
-        });
-        if (!response.ok) throw new HttpError(502, "42 app authentication failed");
-        const data = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() }).safeParse(await read42Json(response));
-        if (!data.success) throw new HttpError(502, "Invalid 42 token data");
-        cachedToken = data.data.access_token;
-        tokenExpiresAt = Date.now() + Math.max(0, data.data.expires_in - 30) * 1000;
+    if (cachedToken && Date.now() < tokenExpiresAt)
         return cachedToken;
-    })();
+
+    if (pendingTokenRequest)
+        return pendingTokenRequest;
+
+    pendingTokenRequest = requestNewToken();
+
     try {
         return await pendingTokenRequest;
     } finally {

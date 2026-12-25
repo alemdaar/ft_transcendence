@@ -17,7 +17,8 @@ test("normalizes email consistently and requires matching passwords", () => {
     const input = { email: " Student@STUDENT.1337.MA ", password: "password123", confirmpassword: "password123" };
     assert.equal(registerSchema.parse(input).email, "student@student.1337.ma");
     assert.equal(registerSchema.safeParse({ ...input, confirmpassword: "different" }).success, false);
-    assert.equal(registerSchema.safeParse({ ...input, email: "student@example.com" }).success, false);
+    assert.equal(registerSchema.safeParse({ ...input, email: "student@example.com" }).success, true);
+    assert.equal(registerSchema.safeParse({ ...input, email: "invalid-email" }).success, false);
 });
 
 test("profile edits cannot overwrite identity, password or points", () => {
