@@ -10,3 +10,12 @@ export const IfindPost = async (id) => {
         
     return findedPost;
 }
+
+export const IfindSession = async (id) => {
+    return await prisma.studySession.findUnique({
+        where: { id },
+        include: {
+            request: true
+        }
+    })
+}
