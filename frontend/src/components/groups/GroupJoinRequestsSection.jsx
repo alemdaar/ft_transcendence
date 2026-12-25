@@ -1,39 +1,46 @@
-import { useRef, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { RefreshCw, UserPlus } from "lucide-react";
 import Button from "../ui/Button";
 import SuccessNotice from "../ui/SuccessNotice";
 import GroupPerson from "./GroupPerson";
-import useGroupJoinRequests from "../../hooks/useGroupJoinRequests";
 import {
   approveGroupJoinRequest,
   rejectGroupJoinRequest,
 } from "../../services/groupPeople";
 
-export default function GroupJoinRequestsSection({ groupId, onApproved }) {
-  const { requests, profilesLoaded, loading, error, reload, removeRequest } =
-    useGroupJoinRequests(groupId);
+export default function GroupJoinRequestsSection({ groupId, onApproved, joinRequests }) {
+  const { hash } = useLocation();
+  const { requests, loading, error, reload, removeRequest } =
+    joinRequests;
   const [busy, setBusy] = useState(null);
   const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(null);
   const locked = useRef(false);
+
+  useEffect(() => {
+    if (loading || !hash.startsWith("#join-request-")) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "nearest" });
+  }, [hash, loading, requests]);
 
   async function decide(requestId, approve) {
     if (locked.current) return;
     locked.current = true;
     setBusy(requestId);
     setActionError("");
-    setNotice("");
+    setNotice(null);
     try {
       const result = await (
         approve ? approveGroupJoinRequest : rejectGroupJoinRequest
       )(groupId, requestId);
       removeRequest(requestId);
-      setNotice(
-        result.message ||
+      setNotice({
+        variant: approve ? "success" : "warning",
+        message: result.message ||
           (approve
             ? "Join request approved successfully. User is now a member."
             : "Join request rejected."),
-      );
+      });
       if (approve) onApproved();
     } catch (error) {
       setActionError(error.message);
@@ -44,7 +51,7 @@ export default function GroupJoinRequestsSection({ groupId, onApproved }) {
   }
 
   return (
-    <section aria-labelledby="group-join-requests-title" className="space-y-4">
+    <section aria-labelledby="group-join-requests-title" className="space-y-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h3
           id="group-join-requests-title"
@@ -53,34 +60,34 @@ export default function GroupJoinRequestsSection({ groupId, onApproved }) {
           <UserPlus size={20} />
           Pending join requests ({requests.length})
         </h3>
-        <Button
-          variant="ghost"
-          disabled={loading || busy !== null}
-          onClick={reload}
-        >
-          Refresh requests
-        </Button>
+        {!error && (
+          <Button
+            variant="secondary"
+            className="size-11 shrink-0 p-0"
+            aria-label="Refresh requests"
+            title="Refresh requests"
+            disabled={loading || busy !== null}
+            onClick={reload}
+          >
+            <RefreshCw size={18} aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {notice && (
-        <SuccessNotice message={notice} onDismiss={() => setNotice("")} />
+        <SuccessNotice message={notice.message} variant={notice.variant} onDismiss={() => setNotice(null)} />
       )}
       {(error || actionError) && (
-        <p
+        <div
           role="alert"
-          className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger"
+          className="space-y-3 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger"
         >
-          {error || actionError}
-        </p>
+          <p>{error || actionError}</p>
+          {error && <Button variant="secondary" onClick={reload}>Try again</Button>}
+        </div>
       )}
       {loading && (
         <p role="status" className="text-sm text-muted">
           Loading join requests…
-        </p>
-      )}
-      {!loading && !error && !profilesLoaded && (
-        <p className="text-sm text-muted">
-          Some requester profiles are unavailable. You can still review their
-          requests.
         </p>
       )}
       {!loading && !error && !requests.length && (
@@ -90,11 +97,11 @@ export default function GroupJoinRequestsSection({ groupId, onApproved }) {
         {requests.map((request) => (
           <li
             key={request.id}
-            className="flex flex-wrap items-center justify-between gap-4 py-4"
+            id={`join-request-${request.id}`}
+            className="flex scroll-mt-20 flex-wrap items-center justify-between gap-4 py-4 target:rounded-lg target:bg-selected target:px-3"
           >
             <GroupPerson
               profile={request.profile}
-              userId={request.userID}
               date={request.requestedAt}
               dateLabel="Requested"
             />

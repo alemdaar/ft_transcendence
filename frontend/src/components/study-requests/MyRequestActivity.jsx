@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
 import useRequestActivity from "../../hooks/useRequestActivity";
-import useStudyUserId from "../../hooks/useStudyUserId";
-import usePendingStudyProposals from "../../hooks/usePendingStudyProposals";
 import RequestStatusFilters from "./RequestStatusFilters";
 import RequestActivityList from "./RequestActivityList";
 import EditRequestModal from "./EditRequestModal";
@@ -11,7 +8,7 @@ import DeleteRequestModal from "./DeleteRequestModal";
 import Button from "../ui/Button";
 
 const activityStatuses = {
-  mine: ["open", "claimed", "completed"],
+  mine: ["open", "pending", "claimed", "completed"],
   iclaimed: ["pending", "claimed"],
 };
 
@@ -40,14 +37,8 @@ export default function MyRequestActivity() {
   }
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const userId = useStudyUserId();
   const { requests, loading, error, reload, removeRequest, updateRequest } = useRequestActivity(scope);
-  const pendingSelected = scope === "iclaimed" && status === "pending";
-  const proposals = usePendingStudyProposals(pendingSelected && !loading && !error, userId, requests);
-  const visibleRequests = pendingSelected
-    ? proposals.pending
-    : requests.filter(request => request.status === status ||
-      (scope === "mine" && status === "open" && request.status === "pending"));
+  const visibleRequests = requests.filter(request => request.status === status);
 
   function saved(request) {
     updateRequest(request);
@@ -73,16 +64,12 @@ export default function MyRequestActivity() {
           Requests I Claimed
         </Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <RequestStatusFilters statuses={activityStatuses[scope]} status={status} onChange={setStatus} />
-        <Button variant="secondary" onClick={reload} disabled={loading || Boolean(pendingSelected && proposals.loading)} aria-label="Refresh activity" title="Refresh activity">
-          <RefreshCw size={17} aria-hidden="true" />
-        </Button>
-      </div>
+      <RequestStatusFilters statuses={activityStatuses[scope]} status={status} onChange={setStatus} />
       <RequestActivityList
+        key={scope + ":" + status}
         requests={visibleRequests}
-        loading={loading || (pendingSelected && proposals.loading)}
-        error={error || (pendingSelected ? proposals.error : "")}
+        loading={loading}
+        error={error}
         scope={scope}
         status={status}
         onRetry={reload}

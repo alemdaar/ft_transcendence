@@ -15,11 +15,11 @@ export default function ClaimMeetupModal({ request, onClose, onClaimed }) {
     setLoading(true);
     setError("");
     try {
-      await claimRequest(request.id, {
+      const data = await claimRequest(request.id, {
         specificSpot: specificSpot.trim(),
         meetTime,
       });
-      onClaimed();
+      onClaimed(data.session_id);
     } catch (error) {
       setError(error.message);
     } finally {

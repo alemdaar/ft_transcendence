@@ -30,13 +30,13 @@ export default function SessionActions({ request, userId, onUpdated }) {
     setNotice("");
     try {
       if (action === "accept") {
-        await acceptMeetup(request.id);
+        await acceptMeetup(request.session_id);
         onUpdated((previous) => ({ ...previous, status: "claimed" }));
         setNotice("Meetup accepted.");
       } else if (action === "on-the-way" || action === "arrived") {
         const result = await (
           action === "arrived" ? markArrived : markOnTheWay
-        )(request.id);
+        )(request.session_id);
         const field =
           permissions.role + (action === "arrived" ? "_arrived" : "_on_way");
         const meetup = result?.succes?.meetup ?? result?.succes;
@@ -59,11 +59,11 @@ export default function SessionActions({ request, userId, onUpdated }) {
             : "You are on the way.",
         );
       } else if (action === "completed") {
-        await completeSession(request.id);
+        await completeSession(request.session_id);
         onUpdated((previous) => ({ ...previous, status: "completed" }));
         setNotice("Session completed.");
       } else if (action === "leaveit") {
-        await leaveSession(request.id);
+        await leaveSession(request.session_id);
         navigate("/study-request?tab=activity", { replace: true });
       }
       setConfirmation("");

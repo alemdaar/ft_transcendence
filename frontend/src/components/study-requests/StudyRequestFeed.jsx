@@ -1,20 +1,16 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import SuccessNotice from "../ui/SuccessNotice";
 import RequestDetailsModal from "./RequestDetailsModal";
-import { useState } from "react";
-import { RefreshCw } from "lucide-react";
-import Button from "../ui/Button";
 import StudyRequestFilters from "./StudyRequestFilters";
 import StudyRequestList from "./StudyRequestList";
-import StudyRequestPagination from "./StudyRequestPagination";
-
-const pageSize = 4;
+import Pagination from "../ui/Pagination";
+import useStudyRequestPagination from "../../hooks/useStudyRequestPagination";
 
 export default function StudyRequestFeed({
   requests,
   loading,
   error,
-  onRefresh,
+  onRetry,
   onClaimed,
 }) {
   const [selected, setSelected] = useState(null);
@@ -22,7 +18,6 @@ export default function StudyRequestFeed({
   const dismissClaimed = useCallback(() => setClaimed(false), []);
   const [search, setSearch] = useState("");
   const [campus, setCampus] = useState("");
-  const [page, setPage] = useState(1);
   const normalizedCampus = campus.trim().replace(/\s+/g, " ").toLowerCase();
   const query = search.trim().toLowerCase();
   const visibleRequests = requests.filter(
@@ -34,9 +29,7 @@ export default function StudyRequestFeed({
         .toLowerCase()
         .includes(query),
   );
-  const totalPages = Math.ceil(visibleRequests.length / pageSize);
-  const currentPage = Math.min(page, Math.max(1, totalPages));
-  const start = (currentPage - 1) * pageSize;
+  const { page, totalPages, setPage, pageRequests } = useStudyRequestPagination(visibleRequests);
 
   function changeSearch(value) {
     setSearch(value);
@@ -58,17 +51,7 @@ export default function StudyRequestFeed({
         campus={campus}
         onSearchChange={changeSearch}
         onCampusChange={changeCampus}
-      >
-        <Button
-          variant="secondary"
-          disabled={loading}
-          onClick={onRefresh}
-          aria-label="Refresh requests"
-          title="Refresh requests"
-        >
-          <RefreshCw size={17} aria-hidden="true" />
-        </Button>
-      </StudyRequestFilters>
+      />
       {claimed && (
         <SuccessNotice
           message="Request submitted. Check My Activity for your session."
@@ -79,8 +62,8 @@ export default function StudyRequestFeed({
         loading={loading}
         error={error}
         totalCount={requests.length}
-        requests={visibleRequests.slice(start, start + pageSize)}
-        onRetry={onRefresh}
+        requests={pageRequests}
+        onRetry={onRetry}
         onClearFilters={() => { changeSearch(""); changeCampus(""); }}
         onDetails={setSelected}
         onClaimed={(id) => {
@@ -89,7 +72,7 @@ export default function StudyRequestFeed({
         }}
       />
       {!loading && !error && (
-        <StudyRequestPagination page={currentPage} totalPages={totalPages} onChange={setPage} />
+        <Pagination label="Study request pages" page={page} totalPages={totalPages} onChange={setPage} />
       )}
       {selected && (
         <RequestDetailsModal

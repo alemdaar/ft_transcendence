@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { once } from 'node:events';
 import { createServer } from 'vite';
-import viteConfig from '../../vite.config.js';
+import viteConfig from '../vite.config.js';
 
 test('session API reaches the backend plural route while the session page stays in React', async () => {
   const requests = [];

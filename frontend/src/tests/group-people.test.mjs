@@ -4,15 +4,15 @@ import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { normalizeGroupPeople, isGroupOwner } from '../../utils/groupPeople.js';
+import { normalizeGroupPeople, isGroupOwner } from '../utils/groupPeople.js';
 
-const fetchSource = (await readFile(new URL('../../services/groupFetch.js', import.meta.url), 'utf8'))
+const fetchSource = (await readFile(new URL('../services/groupFetch.js', import.meta.url), 'utf8'))
   .replace(/import \{ authorizedFetch \} from [^;]+;/, 'const authorizedFetch = (...args) => globalThis.groupTestFetch(...args);')
-  .replace('../utils/apiError.js', new URL('../../utils/apiError.js', import.meta.url).href);
+  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
 const fetchModule = 'data:text/javascript,' + encodeURIComponent(fetchSource);
-const source = (await readFile(new URL('../../services/groupPeople.js', import.meta.url), 'utf8'))
+const source = (await readFile(new URL('../services/groupPeople.js', import.meta.url), 'utf8'))
   .replace("'./groupFetch'", JSON.stringify(fetchModule))
-  .replace('../utils/groupPeople.js', new URL('../../utils/groupPeople.js', import.meta.url).href);
+  .replace('../utils/groupPeople.js', new URL('../utils/groupPeople.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const member = { id: 9, userID: 89, role: 'MEMBER', joinedAt: '2026-11-18T10:55:05.657Z', profile: { id: 89, username: 'user_89', avatarUrl: '/avatar.png' } };
@@ -52,6 +52,18 @@ test('promotion and demotion use membership row ID and the exact PATCH body', as
   assert.throws(() => api.changeGroupMemberRole(7, 0, 'ADMIN'), /membership ID/);
 });
 
+test('removing or leaving uses the membership row ID and DELETE without a body', async () => {
+  globalThis.groupTestFetch = async (path, options) => {
+    assert.equal(path, '/api/groups/7/members/9');
+    assert.equal(options.method, 'DELETE');
+    assert.equal(options.body, undefined);
+    assert.equal(options.headers['Content-Type'], undefined);
+    return reply({ message: 'Member removed successfully.' });
+  };
+  assert.equal((await api.removeGroupMember(7, member.id)).message, 'Member removed successfully.');
+  assert.throws(() => api.removeGroupMember(7, 0), /membership ID/);
+});
+
 test('approval and rejection use the join request ID, PATCH, and no request body', async () => {
   for (const [method, action] of [['approveGroupJoinRequest', 'approve'], ['rejectGroupJoinRequest', 'reject']]) {
     globalThis.groupTestFetch = async (path, options) => {
@@ -69,6 +81,7 @@ test('API errors remain readable and invalid data does not grant ownership', asy
   for (const status of [400, 403, 404, 409, 500]) {
     globalThis.groupTestFetch = async () => reply({ error: 'Failure ' + status }, status);
     await assert.rejects(api.changeGroupMemberRole(7, 9, 'ADMIN'), new RegExp('Failure ' + status));
+    await assert.rejects(api.removeGroupMember(7, 9), new RegExp('Failure ' + status));
     await assert.rejects(api.getGroupJoinRequests(7), new RegExp('Failure ' + status));
   }
   globalThis.groupTestFetch = async () => new Response('<html>Wrong route</html>', { status: 200 });
@@ -83,6 +96,53 @@ test('API errors remain readable and invalid data does not grant ownership', asy
   for (const id of [89, 9, null, undefined, 'bad']) assert.equal(isGroupOwner(members, id), false);
 });
 
+test('incoming requests cover all group pages and only load requests for owned teams', async () => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
+  const originalFetch = globalThis.fetch;
+  try {
+    const { getIncomingGroupRequests } = await vite.ssrLoadModule('/services/incomingGroupRequests.js');
+    const paths = [];
+    const owner = { id: 10, userID: 65, role: 'OWNER' };
+    const older = { id: 70, userID: 89, requestedAt: '2026-11-18T08:00:00Z' };
+    const newer = { id: 71, userID: 90, requestedAt: '2026-11-18T09:00:00Z' };
+    const responses = {
+      '/auth/token': { accessToken: 'test-token', expiresIn: 120 },
+      '/api/groups?scope=mine&page=1': { data: [
+        { id: 7, name: 'Team A', type: 'team' },
+        { id: 8, name: 'General', type: 'general' },
+        { id: 9, name: 'Admin team', type: 'team' },
+      ], pagination: { totalPages: 2 } },
+      '/api/groups?scope=mine&page=2': { data: [
+        { id: 10, name: 'Team B', type: 'team' },
+        { id: 11, name: 'Unavailable', type: 'team' },
+      ], pagination: { totalPages: 2 } },
+      '/api/groups/7/members': { data: [owner] },
+      '/api/groups/9/members': { data: [{ ...owner, role: 'ADMIN' }] },
+      '/api/groups/10/members': { data: [owner] },
+      '/api/groups/7/join-request': { data: [older] },
+      '/api/groups/10/join-request': { data: [newer] },
+    };
+    globalThis.fetch = async (path) => {
+      paths.push(path);
+      if (path === '/api/groups/11/members') return reply({ error: 'Unavailable' }, 500);
+      assert.ok(path in responses, `Unexpected request to ${path}`);
+      return reply(responses[path]);
+    };
+
+    const result = await getIncomingGroupRequests('65', new AbortController().signal);
+    assert.equal(result.incomplete, true);
+    assert.deepEqual(result.requests.map(({ id, group }) => [id, group.id]), [[71, 10], [70, 7]]);
+    assert.deepEqual(paths.filter(path => path.endsWith('/join-request')).sort(), [
+      '/api/groups/10/join-request',
+      '/api/groups/7/join-request',
+    ]);
+    assert.ok(!paths.includes('/api/groups/8/members'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    await vite.close();
+  }
+});
+
 test('member list shows owner-only controls, protects OWNER, and renders missing profiles', async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   try {
@@ -90,7 +150,8 @@ test('member list shows owner-only controls, protects OWNER, and renders missing
     const members = normalizeGroupPeople({ ProfilesLoaded: false, data: [
       { ...member, id: 1, userID: 65, role: 'OWNER', profile: undefined },
       member,
-      { ...member, id: 10, userID: 90, role: 'ADMIN', profile: undefined },
+      { ...member, id: 10, userID: 90, role: 'ADMIN', profile: { username: 'admin_90' } },
+      { ...member, id: 11, userID: 91, role: 'ADMIN', profile: { username: 'admin_91' } },
     ] }, 'members').data;
     const props = { groupId: 7, members, profilesLoaded: false, loading: false, error: '', onReload() {}, onRoleChanged() {} };
     const html = renderToStaticMarkup(createElement(Members, { ...props, isOwner: true }));
@@ -102,5 +163,28 @@ test('member list shows owner-only controls, protects OWNER, and renders missing
     const readonly = renderToStaticMarkup(createElement(Members, { ...props, isOwner: false }));
     assert.doesNotMatch(readonly, /Make admin|Make member/);
     assert.match(readonly, /Memberships and roles are still shown/);
+    const ownRow = renderToStaticMarkup(createElement(Members, {
+      ...props,
+      members: [members[0]],
+      currentUser: { id: '65', username: 'smart', avatarUrl: '/auth/avatars/test.png' },
+    }));
+    assert.match(ownRow, />smart<\/p>/);
+    assert.match(ownRow, /src="\/auth\/avatars\/test\.png"/);
+    assert.match(ownRow, /\(You\)/);
+    assert.doesNotMatch(ownRow, /Unknown user|Some profile information is unavailable/);
+
+    const ownerActions = renderToStaticMarkup(createElement(Members, { ...props, isOwner: true, currentUser: { id: 65 } }));
+    assert.match(ownerActions, /Remove user_89 from group/);
+    assert.match(ownerActions, /Remove admin_90 from group/);
+    assert.doesNotMatch(ownerActions, /Leave group|Remove Unknown user from group/);
+
+    const adminActions = renderToStaticMarkup(createElement(Members, { ...props, currentUser: { id: '90' } }));
+    assert.match(adminActions, /Leave group/);
+    assert.match(adminActions, /Remove user_89 from group/);
+    assert.doesNotMatch(adminActions, /Remove admin_|Remove Unknown user from group/);
+
+    const memberActions = renderToStaticMarkup(createElement(Members, { ...props, currentUser: { id: 89 } }));
+    assert.match(memberActions, /Leave group/);
+    assert.doesNotMatch(memberActions, /Remove member|Remove .* from group/);
   } finally { await vite.close(); }
 });

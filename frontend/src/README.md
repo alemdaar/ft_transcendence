@@ -8,11 +8,9 @@ Keep the existing structure:
 - `services`: authenticated API requests.
 - `context`: current account state.
 - `utils`: shared data formatting and permissions.
-- `mocks`: all demo data, preview servers, and automated tests.
+- `tests`: automated checks for frontend components, API calls, and routing.
 
-Run the real frontend with `npm run dev` (backend services required).
-Run the isolated preview with `npm run dev:mock`, then open `http://localhost:5192`.
-See [mock instructions](mocks/README.md) for sample sessions and groups.
+Run the frontend and user-service together using the [root quick start](../../README.md). To run just the frontend, use `npm run dev` in this directory.
 
 Validate changes with `npm test`, `npm run lint`, and `npm run build`.
 

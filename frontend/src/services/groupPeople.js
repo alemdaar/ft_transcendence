@@ -31,6 +31,11 @@ export function changeGroupMemberRole(groupId, memberId, role) {
   return request(groupId, `/members/${id}/role`, { method: 'PATCH', body: { role } });
 }
 
+export function removeGroupMember(groupId, memberId) {
+  const id = validId(memberId, 'membership');
+  return request(groupId, `/members/${id}`, { method: 'DELETE' });
+}
+
 export function approveGroupJoinRequest(groupId, requestId) {
   return request(groupId, `/join-request/${validId(requestId, 'join request')}/approve`, { method: 'PATCH' });
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import ProfileAvatarForm from "../components/auth/ProfileAvatarForm";
 import ProfileDetailsForm from "../components/auth/ProfileDetailsForm";
+import SuccessNotice from "../components/ui/SuccessNotice";
 import useAuth from "../hooks/useAuth";
 import { updateProfile, uploadAvatar } from "../services/auth";
 
@@ -55,12 +56,7 @@ export default function Profile() {
         </p>
       )}
       {notice && (
-        <p
-          role="status"
-          className="rounded-xl border border-success-line bg-selected p-3 text-sm text-success"
-        >
-          {notice}
-        </p>
+        <SuccessNotice message={notice} onDismiss={() => setNotice("")} />
       )}
       <ProfileAvatarForm
         user={user}

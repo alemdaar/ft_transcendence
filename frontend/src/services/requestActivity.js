@@ -19,7 +19,10 @@ async function request(path, { method = 'GET', body, signal } = {}) {
 
 export async function getActivity(scope, signal) {
   const data = await request('/peer-request/myactivity/' + scope, { signal });
-  if (Array.isArray(data?.succes)) return data.succes;
+  if (Array.isArray(data?.succes)) {
+    if (scope === 'mine') data.succes.sort((first, second) => second.id - first.id);
+    return data.succes;
+  }
   const empty = scope === 'mine' ? 'No requests Posted From You!' : 'No Post are Claimed From You!';
   if (data?.message === empty || data?.error === empty) return [];
   throw new Error('Unexpected activity response.');

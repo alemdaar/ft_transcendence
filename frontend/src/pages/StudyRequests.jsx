@@ -1,5 +1,3 @@
-import StudyDemoControls from "../mocks/study-request/StudyDemoControls";
-import StudyTestTokenControls from "../mocks/study-token/StudyTestTokenControls";
 import { useSearchParams } from "react-router-dom";
 import MyRequestActivity from "../components/study-requests/MyRequestActivity";
 import Button from "../components/ui/Button";
@@ -23,8 +21,6 @@ export default function StudyRequests() {
 
   return (
     <div className="space-y-6">
-      <StudyDemoControls />
-      <StudyTestTokenControls />
       <StudyRequestsHeader onPostRequest={() => setShowForm(true)} />
       <div
         role="group"
@@ -55,7 +51,7 @@ export default function StudyRequests() {
           requests={requests}
           loading={loading}
           error={error}
-          onRefresh={reload}
+          onRetry={reload}
           onClaimed={removeRequest}
         />
       )}

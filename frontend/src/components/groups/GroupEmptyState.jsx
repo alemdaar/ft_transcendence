@@ -1,21 +1,34 @@
-import { Users } from 'lucide-react';
-import Button from '../ui/Button';
+import { Clock, RotateCcw, Search, Users } from "lucide-react";
+import Button from "../ui/Button";
 
-export default function GroupEmptyState({ scope, onCreate }) {
-  if (scope !== 'mine') {
-    return <p role="status" className="py-12 text-center text-sm text-muted">
-      {scope === 'pending' ? 'You have no pending join requests.' : 'No groups match your search and filters.'}
-    </p>;
-  }
+export default function GroupEmptyState({ scope, filtered, search, onClearFilters, onDiscover, onCreate }) {
+  const pending = scope === "pending";
+  const Icon = filtered ? Search : pending ? Clock : Users;
+  const title = filtered ? "No groups found" : pending ? "No pending requests" : "No groups yet";
 
   return (
-    <div role="status" className="flex min-h-[340px] flex-col items-center justify-center px-4 py-16 text-center sm:min-h-[390px]">
-      <span className="mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-soft text-muted">
-        <Users size={36} strokeWidth={1.7} aria-hidden="true" />
+    <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-line bg-surface px-5 py-12 text-center sm:min-h-80">
+      <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-selected text-highlight">
+        <Icon size={25} aria-hidden="true" />
       </span>
-      <h4 className="text-xl font-semibold">No groups yet</h4>
-      <p className="mb-5 mt-2 text-sm leading-6 text-muted sm:text-base">Create a study group or join one from the directory below</p>
-      <Button onClick={onCreate}>Create a group</Button>
+      <div role="status">
+        <h2 className="text-xl font-bold tracking-tight sm:text-2xl">{title}</h2>
+        {filtered && (
+          <p className="mt-2 break-words text-sm text-muted" dir="auto">
+            {search ? `No matches for “${search}”. Try another name or clear your filters.` : "Try another group type or clear your filters."}
+          </p>
+        )}
+      </div>
+      {filtered ? (
+        <Button variant="secondary" onClick={onClearFilters} className="mt-5 min-h-11 text-highlight">
+          <RotateCcw size={16} aria-hidden="true" /> Clear search &amp; filters
+        </Button>
+      ) : !pending && (
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          {scope === "mine" && <Button variant="secondary" onClick={onDiscover}>Discover groups</Button>}
+          <Button onClick={onCreate}>Create Group</Button>
+        </div>
+      )}
     </div>
   );
 }

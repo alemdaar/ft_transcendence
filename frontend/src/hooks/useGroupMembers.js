@@ -22,5 +22,9 @@ export default function useGroupMembers(id) {
     ...state,
     reload: () => setRevision(value => value + 1),
     updateRole: (id, role) => setState(previous => ({ ...previous, members: previous.members.map(member => member.id === id ? { ...member, role } : member) })),
+    removeMember: (id) => setState(previous => ({
+      ...previous,
+      members: previous.members.filter(member => member.id !== id),
+    })),
   };
 }

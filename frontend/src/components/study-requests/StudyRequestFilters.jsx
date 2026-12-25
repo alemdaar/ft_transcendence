@@ -7,11 +7,10 @@ export default function StudyRequestFilters({
   campus,
   onSearchChange,
   onCampusChange,
-  children,
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 sm:grid-cols-[minmax(0,1fr)_200px_auto]">
-      <div className="relative col-span-2 sm:col-span-1">
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+      <div className="relative">
         <label className="sr-only" htmlFor="request-search">
           Search by topic or description
         </label>
@@ -47,7 +46,6 @@ export default function StudyRequestFilters({
           ))}
         </select>
       </div>
-      {children}
     </div>
   );
 }

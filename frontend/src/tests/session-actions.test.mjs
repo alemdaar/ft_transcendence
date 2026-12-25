@@ -1,26 +1,13 @@
-import test, { beforeEach } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { mockStudyFetch } from '../../mocks/study-request/api.js';
-import { readStudyData, readStudyMessages, resetStudyData } from '../../mocks/study-request/store.js';
-import { sessionPermissions } from '../../utils/sessionPermissions.js';
+import { sessionPermissions } from '../utils/sessionPermissions.js';
 
-const source = (await readFile(new URL('../../services/studySessions.js', import.meta.url), 'utf8'))
+const source = (await readFile(new URL('../services/studySessions.js', import.meta.url), 'utf8'))
   .replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.sessionActionFetch(...args);')
-  .replace('../utils/apiError.js', new URL('../../utils/apiError.js', import.meta.url).href);
+  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const call = async (path, method = 'POST', body) => {
-  const response = await mockStudyFetch(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: response.status, data: await response.json() };
-};
-
-beforeEach(() => {
-  const values = new Map();
-  globalThis.localStorage = { getItem: key => values.get(key) || null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
-  globalThis.sessionStorage = { ...globalThis.localStorage };
-});
-
 test('session mutations use the documented POST endpoints without a body', async () => {
   for (const [name, action] of [['acceptMeetup', 'accept'], ['markOnTheWay', 'on-the-way'], ['markArrived', 'arrived'], ['completeSession', 'completed'], ['leaveSession', 'leaveit']]) {
     globalThis.sessionActionFetch = async (path, options) => {
@@ -92,50 +79,4 @@ test('permissions enforce roles, cancellation states, and travel order', () => {
   for (const id of [null, undefined, 'bad', 3]) assert.equal(sessionPermissions(claimed, id).participant, false);
   assert.equal(sessionPermissions({ ...claimed, mode: 'online' }, 2).canChat, true);
   assert.equal(sessionPermissions({ ...claimed, status: 'completed' }, 1).canComplete, false);
-});
-
-test('mock meetup supports both participants and blocks arrival before on-the-way', async () => {
-  sessionStorage.setItem('study-demo-user', '2');
-  assert.equal((await call('/sessions/105/accept')).status, 403);
-  assert.equal((await call('/sessions/105/leaveit')).status, 403);
-  assert.equal((await call('/sessions/105/on-the-way')).status, 409);
-  sessionStorage.setItem('study-demo-user', '1');
-  assert.equal((await call('/sessions/105/accept')).status, 200);
-  assert.equal((await call('/sessions/105/arrived')).status, 403);
-  assert.equal((await call('/sessions/105/on-the-way')).data.succes.asker_on_way, true);
-  assert.equal((await call('/sessions/105/arrived')).data.succes.asker_arrived, true);
-  sessionStorage.setItem('study-demo-user', '2');
-  assert.equal((await call('/sessions/105/arrived')).status, 403);
-  assert.equal((await call('/sessions/105/on-the-way')).data.succes.helper_on_way, true);
-  assert.equal((await call('/sessions/105/arrived')).data.succes.helper_arrived, true);
-  assert.equal((await call('/sessions/105/completed')).status, 403);
-  sessionStorage.setItem('study-demo-user', '1');
-  assert.equal((await call('/sessions/105/completed')).data.succes.status, 'completed');
-});
-
-test('mock messages persist, respect session access, and reset with demo data', async () => {
-  assert.deepEqual((await call('/sessions/104/messages', 'GET')).data.succes, []);
-  assert.equal((await call('/sessions/104/messages', 'POST', { msg: 'a'.repeat(501) })).status, 400);
-  assert.equal((await call('/sessions/104/messages', 'POST', { msg: 'a'.repeat(500) })).status, 200);
-  sessionStorage.setItem('study-demo-user', '2');
-  const history = await call('/sessions/104/messages', 'GET');
-  assert.equal(history.data.succes[0].sender_id, 1);
-  assert.equal((await call('/sessions/104/messages', 'POST', { msg: 'Reply' })).status, 200);
-  assert.equal((await call('/sessions/106/messages', 'GET')).status, 403);
-  assert.equal((await call('/sessions/105/messages', 'GET')).status, 409);
-  resetStudyData();
-  assert.deepEqual(readStudyMessages(), []);
-});
-
-test('mock cancellation reopens pending/claimed requests and removes meetup and helper', async () => {
-  assert.equal((await call('/sessions/105/leaveit')).status, 200);
-  const reopened = readStudyData().find(post => post.id === 105);
-  assert.equal(reopened.status, 'open');
-  assert.equal(reopened.helper_id, null);
-  assert.equal(reopened.meetup, null);
-  assert.equal((await call('/sessions/104/leaveit')).status, 200);
-  assert.equal(readStudyData().find(post => post.id === 104).status, 'open');
-  resetStudyData();
-  sessionStorage.setItem('study-demo-user', '2');
-  assert.equal((await call('/sessions/104/leaveit')).status, 200);
 });

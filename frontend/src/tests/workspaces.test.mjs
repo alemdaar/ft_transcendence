@@ -24,12 +24,19 @@ test('workspace tabs keep member roles and owner-only requests separate from fut
   const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   try {
     const { default: Tabs } = await vite.ssrLoadModule('/components/groups/GroupWorkspaceTabs.jsx');
-    const owner = renderToStaticMarkup(createElement(Tabs, { id: 'group', value: 'members', memberCount: 3, showRequests: true, onChange() {} }));
+    const owner = renderToStaticMarkup(createElement(Tabs, { id: 'group', value: 'members', requestCount: 100, showRequests: true, onChange() {} }));
     assert.match(owner, /Join requests/);
     assert.match(owner, /role="tablist"/);
     assert.match(owner, /id="group-members-tab"[^>]*aria-controls="group-members-panel"[^>]*aria-selected="true"/);
-    const member = renderToStaticMarkup(createElement(Tabs, { id: 'group', value: 'members', memberCount: 3, showRequests: false, onChange() {} }));
+    assert.match(owner, /99\+/);
+    assert.match(owner, /100 incoming requests/);
+    assert.equal((owner.match(/role="tab"/g) || []).length, 2);
+    const member = renderToStaticMarkup(createElement(Tabs, { id: 'group', value: 'members', requestCount: 100, showRequests: false, onChange() {} }));
     assert.doesNotMatch(member, /Join requests/);
+    assert.doesNotMatch(member, /99\+|incoming requests/);
+    assert.equal((member.match(/role="tab"/g) || []).length, 1);
+    assert.match(member, /aria-haspopup="dialog"/);
+    assert.equal((member.match(/<button\b[^>]*\sdisabled=""/g) || []).length, 3);
     for (const label of ['Announcements', 'Resources', 'Chat', 'Members']) assert(member.includes(label));
   } finally { await vite.close(); }
 });

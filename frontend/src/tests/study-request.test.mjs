@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { normalizeSession, normalizeProfile } from '../../utils/sessionProfiles.js';
-import { apiErrorMessage } from '../../utils/apiError.js';
+import { normalizeSession, normalizeProfile } from '../utils/sessionProfiles.js';
+import { apiErrorMessage } from '../utils/apiError.js';
 
 async function loadService(name) {
-  let code = await readFile(new URL('../../services/' + name + '.js', import.meta.url), 'utf8');
+  let code = await readFile(new URL('../services/' + name + '.js', import.meta.url), 'utf8');
   code = code.replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.studyTestFetch(...args);');
   for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js']) {
-    code = code.replace(path, new URL(path, new URL('../../services/', import.meta.url)).href);
+    code = code.replace(path, new URL(path, new URL('../services/', import.meta.url)).href);
   }
   return import('data:text/javascript,' + encodeURIComponent(code));
 }
 
 const session = (mode = 'online') => ({
-  succes: { id: 66, asker_id: 65, helper_id: 625, topic: 'Web security', description: 'Help with web security', status: mode === 'online' ? 'claimed' : 'pending', mode, campus: 'Rabat', meetup: mode === 'insite' ? { specificSpot: 'In library', meetTime: '1970-01-01T12:00:00.000Z' } : null },
+  succes: { id: 66, request_id: 42, helper_id: 625, request: { id: 42, asker_id: 65, topic: 'Web security', description: 'Help with web security', status: mode === 'online' ? 'claimed' : 'pending', mode, campus: 'Rabat' }, meetup: mode === 'insite' ? { specificSpot: 'In library', meetTime: '1970-01-01T12:00:00.000Z' } : null },
   profiles: { asker: { id: '65', name: 'Asker', avatar: '/asker.png' }, helper: { id: '625', name: 'Helper', avatar: '/helper.png' } },
 });
 
@@ -26,6 +26,8 @@ test('session normalizes new online and on-site responses', () => {
   for (const mode of ['online', 'insite']) {
     const result = normalizeSession(session(mode));
     assert.equal(result.succes.mode, mode);
+    assert.equal(result.succes.id, 42);
+    assert.equal(result.succes.session_id, 66);
     assert.equal(result.profiles.asker.name, 'Asker');
     assert.equal(result.profiles.helper.avatar, '/helper.png');
     assert.equal(result.succes.meetup === null, mode === 'online');
@@ -109,9 +111,18 @@ test('activity handles both empty-response shapes and preserves mutation contrac
   await api.deleteRequest(36);
 });
 
+test('My Requests shows the newest request first', async () => {
+  const api = await loadService('requestActivity');
+  globalThis.studyTestFetch = async () => reply({ succes: [{ id: 2 }, { id: 11 }, { id: 5 }] });
+  assert.deepEqual((await api.getActivity('mine')).map(({ id }) => id), [11, 5, 2]);
+  assert.deepEqual((await api.getActivity('iclaimed')).map(({ id }) => id), [2, 11, 5]);
+});
+
 test('feed supports documented and current list shapes and server errors', async () => {
   const api = await loadService('studyRequests');
-  for (const field of ['allPost', 'succes']) {
+  for (const field of ['allPost', 'succes', 'success']) {
+    globalThis.studyTestFetch = async () => reply({ [field]: [] });
+    assert.deepEqual(await api.getStudyRequests(), []);
     globalThis.studyTestFetch = async () => reply({ [field]: [{ id: 8 }, { id: 2 }, { id: 5 }] });
     assert.deepEqual((await api.getStudyRequests()).map(request => request.id), [2, 5, 8]);
   }
@@ -149,7 +160,7 @@ test('validation errors are readable text rather than object strings', () => {
 });
 
 test('authenticated fetch permits study API paths and includes bearer token', async () => {
-  let source = await readFile(new URL('../../services/authorizedFetch.js', import.meta.url), 'utf8');
+  let source = await readFile(new URL('../services/authorizedFetch.js', import.meta.url), 'utf8');
   source = source.replace(/import \{ getAccessToken, invalidateAccessToken \} from [^;]+;/, "const getAccessToken = async () => 'test-token'; const invalidateAccessToken = () => {};");
   const { authorizedFetch } = await import('data:text/javascript,' + encodeURIComponent(source));
   const original = globalThis.fetch;

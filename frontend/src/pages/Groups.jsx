@@ -1,20 +1,27 @@
 import SuccessNotice from "../components/ui/SuccessNotice";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import GroupsHeader from "../components/groups/GroupsHeader";
 import GroupBrowser from "../components/groups/GroupBrowser";
 import CreateGroupModal from "../components/groups/CreateGroupModal";
-import MyGroupsSection from "../components/groups/MyGroupsSection";
 
 export default function Groups() {
   const [showForm, setShowForm] = useState(false);
   const [revision, setRevision] = useState(0);
 
   const location = useLocation();
+  const navigate = useNavigate();
   const [notice, setNotice] = useState(location.state?.notice || "");
   const dismissNotice = useCallback(() => setNotice(""), []);
-  const [view, setView] = useState(location.state?.view || "discover");
+
+  useEffect(() => {
+    const { notice: navigationNotice, ...state } = location.state || {};
+    if (!navigationNotice) return;
+
+    const { pathname, search, hash } = location;
+    navigate({ pathname, search, hash }, { replace: true, state });
+  }, [location, navigate]);
 
   function handleChanged(message) {
     setNotice(message);
@@ -22,30 +29,21 @@ export default function Groups() {
   }
 
   return (
-    <div className="space-y-8">
-      <GroupsHeader
-        onCreate={() => setShowForm(true)}
-        view={view}
-        onChangeView={() =>
-          setView((current) => (current === "discover" ? "mine" : "discover"))
-        }
-      />
+    <div className="space-y-6">
+      <GroupsHeader onCreate={() => setShowForm(true)} />
       {notice && (
         <SuccessNotice
-          key={revision}
+          key={`notice-${revision}`}
           message={notice}
           onDismiss={dismissNotice}
         />
       )}
-      {view === "mine" ? (
-        <MyGroupsSection
-          key={"mine-" + revision}
-          onCreate={() => setShowForm(true)}
-          onChanged={handleChanged}
-        />
-      ) : (
-        <GroupBrowser key={revision} onChanged={handleChanged} />
-      )}
+      <GroupBrowser
+        key={revision}
+        initialScope={location.state?.view}
+        onCreate={() => setShowForm(true)}
+        onChanged={handleChanged}
+      />
       <CreateGroupModal
         open={showForm}
         onClose={() => setShowForm(false)}

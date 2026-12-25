@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
+import SuccessNotice from "../ui/SuccessNotice";
 import VerificationCodeInput from "./VerificationCodeInput";
 import { verifyEmail, resendCode } from "../../services/auth";
 
@@ -41,11 +42,7 @@ export default function VerifyEmailForm({
         url.pathname === "/oauth/authorize" &&
         !url.username &&
         !url.password;
-      const previewUrl =
-        import.meta.env.DEV &&
-        import.meta.env.VITE_AUTH_MOCK === "true" &&
-        data.authorizationUrl === "/auth/42";
-      if (!intraUrl && !previewUrl) {
+      if (!intraUrl) {
         throw new Error(
           "The server did not return a valid 42 authorization link.",
         );
@@ -105,12 +102,7 @@ export default function VerifyEmailForm({
       )}
 
       {success && (
-        <p
-          role="status"
-          className="rounded-xl border border-success-line bg-selected p-3 text-sm text-success   "
-        >
-          {success}
-        </p>
+        <SuccessNotice message={success} onDismiss={() => setsuccess("")} />
       )}
 
       <VerificationCodeInput

@@ -21,8 +21,8 @@ export default function RequestActivityActions({
           </Button>
         </>
       )}
-      {["pending", "claimed"].includes(request.status) && (
-        <Link className="btn-primary" to={"/sessions/" + request.id}>
+      {request.session?.id && ["pending", "claimed"].includes(request.status) && (
+        <Link className="btn-primary" to={"/sessions/" + request.session.id}>
           {proposalPending && scope === "mine"
             ? "Review proposal"
             : "Open session"}

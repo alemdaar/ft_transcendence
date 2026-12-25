@@ -6,7 +6,7 @@ import useSessionMessages from "../../hooks/useSessionMessages";
 import { sendSessionMessage } from "../../services/studySessions";
 
 export default function SessionMessages({ request, profiles, userId }) {
-  const { messages, loading, error, reload } = useSessionMessages(request.id);
+  const { messages, loading, error, reload } = useSessionMessages(request.session_id);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
@@ -19,7 +19,7 @@ export default function SessionMessages({ request, profiles, userId }) {
     setSending(true);
     setSendError("");
     try {
-      await sendSessionMessage(request.id, draft);
+      await sendSessionMessage(request.session_id, draft);
       setDraft("");
       reload();
     } catch (error) {
@@ -43,15 +43,17 @@ export default function SessionMessages({ request, profiles, userId }) {
           <MessageSquare size={20} />
           Session chat
         </h2>
-        <Button
-          variant="ghost"
-          disabled={loading || sending}
-          onClick={reload}
-          aria-label="Refresh messages"
-          title="Refresh messages"
-        >
-          <RefreshCw size={17} aria-hidden="true" />
-        </Button>
+        {!error && (
+          <Button
+            variant="ghost"
+            disabled={loading || sending}
+            onClick={reload}
+            aria-label="Refresh messages"
+            title="Refresh messages"
+          >
+            <RefreshCw size={17} aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {loading && (
         <p role="status" className="mb-3 text-sm text-muted">
@@ -59,9 +61,10 @@ export default function SessionMessages({ request, profiles, userId }) {
         </p>
       )}
       {error && (
-        <p role="alert" className="mb-3 text-sm text-danger">
-          {error}
-        </p>
+        <div role="alert" className="mb-3 space-y-3 text-sm text-danger">
+          <p>{error}</p>
+          <Button variant="secondary" disabled={sending} onClick={reload}>Try again</Button>
+        </div>
       )}
       {!loading && !error && !messages.length && (
         <p className="py-8 text-center text-sm text-muted">

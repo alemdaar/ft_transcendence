@@ -5,8 +5,9 @@ export default function UserIdentity({ user, compact = false }) {
   const [failedImage, setFailedImage] = useState(null);
   const name = user.displayname || user.username || user.email || "Student";
   const showImage = user.avatarUrl && failedImage !== user.avatarUrl;
+  const Container = compact ? "span" : "div";
   return (
-    <div className="flex min-w-0 items-center gap-3" title={name}>
+    <Container className="flex min-w-0 items-center gap-3" title={name}>
       {showImage ? (
         <img
           src={user.avatarUrl}
@@ -31,6 +32,6 @@ export default function UserIdentity({ user, compact = false }) {
           </p>
         </div>
       )}
-    </div>
+    </Container>
   );
 }

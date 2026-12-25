@@ -1,55 +1,57 @@
-import { MapPin, Users, Video } from "lucide-react";
+import { CalendarDays, MapPin, Users, Video } from "lucide-react";
 import Button from "../ui/Button";
+import GroupTypeBadge from "./GroupTypeBadge";
 
-export default function GroupInfo({ group }) {
+export default function GroupInfo({ group, children }) {
   const date = new Date(group.createdAt);
+  const members = group._count?.members ?? 0;
+  const memberCount = group.memberLimit == null ? members : `${members} / ${group.memberLimit}`;
+  const memberLabel = members === 1 && group.memberLimit == null ? "member" : "members";
+  const metaItem = "inline-flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere] md:before:me-1 md:before:size-1 md:before:shrink-0 md:before:rounded-full md:before:bg-line";
+
   return (
-    <section className="space-y-6" aria-labelledby="group-name">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="badge bg-selected text-highlight">
-          {group.type === "team" ? "Team" : "General"}
-        </span>
-        <span className="badge gap-1 bg-soft text-muted">
-          <MapPin size={14} />
-          {group.campus}
-        </span>
-        <span className="badge gap-1 bg-soft text-muted">
-          <Users size={14} />
-          {group._count?.members ?? 0}
-          {group.memberLimit ? " / " + group.memberLimit : ""} members
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2
-          id="group-name"
-          className="min-w-0 break-words text-2xl font-bold tracking-tight"
-        >
+    <div className="space-y-4 p-4 sm:p-6">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <h1 id="group-name" dir="auto" className="min-w-0 self-center text-[22px] leading-tight font-bold tracking-tight [overflow-wrap:anywhere] md:text-[28px]">
           {group.name}
-        </h2>
-        <Button
-          variant="secondary"
-          disabled
-          title="Group video calls are coming soon"
-        >
-          <Video size={16} />
-          Video call <span className="text-xs font-normal">Soon</span>
-        </Button>
+        </h1>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            className="size-11 shrink-0 p-0"
+            disabled
+            aria-label="Video call (coming soon)"
+            title="Group video calls are coming soon"
+          >
+            <Video size={18} aria-hidden="true" />
+          </Button>
+          {children}
+        </div>
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm leading-7 text-muted">
-        {group.description}
-      </p>
-      {!Number.isNaN(date.getTime()) && (
-        <p className="text-xs text-muted">
-          Created{" "}
-          <time dateTime={group.createdAt}>
-            {date.toLocaleDateString(undefined, {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </time>
+      {group.description && (
+        <p dir="auto" className="max-w-prose whitespace-pre-wrap text-sm leading-6 text-muted [overflow-wrap:anywhere]">
+          {group.description}
         </p>
       )}
-    </section>
+      <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted sm:text-sm" aria-label="Group information">
+        <li><GroupTypeBadge type={group.type} subtle /></li>
+        {group.campus && (
+          <li className={metaItem}>
+            <MapPin size={15} className="shrink-0" aria-hidden="true" />
+            <bdi>{group.campus}</bdi>
+          </li>
+        )}
+        <li className={metaItem}>
+          <Users size={15} className="shrink-0" aria-hidden="true" />
+          <span><bdi>{memberCount}</bdi> {memberLabel}</span>
+        </li>
+        {group.createdAt && !Number.isNaN(date.getTime()) && (
+          <li className={metaItem}>
+            <CalendarDays size={15} className="shrink-0" aria-hidden="true" />
+            <time dateTime={group.createdAt}>Created {date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time>
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }

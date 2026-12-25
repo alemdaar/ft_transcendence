@@ -23,6 +23,16 @@ export async function getGroups(
   return result;
 }
 
+export async function getAllGroups(scope, signal) {
+  const first = await getGroups({ scope }, signal);
+  const data = [...first.data];
+  for (let page = 2; page <= first.pagination.totalPages; page += 1) {
+    const next = await getGroups({ scope, page }, signal);
+    data.push(...next.data);
+  }
+  return { ...first, data };
+}
+
 export async function createGroup(group) {
   const response = await groupFetch("/groups", {
     method: "POST",

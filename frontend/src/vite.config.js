@@ -9,7 +9,17 @@ export default defineConfig({
     proxy: {
       '/auth': {
         target: 'http://localhost:3001',
-        changeOrigin: true
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyRes', (response, request) => {
+            const path = request.url?.split('?')[0]
+            if (request.method !== 'GET' || path !== '/auth/42/callback' || response.statusCode !== 409) return
+
+            response.statusCode = 303
+            response.statusMessage = 'See Other'
+            response.headers.location = '/login?authError=account-exists'
+          })
+        }
       },
       '/api/study': {
         target: 'http://localhost:3005',

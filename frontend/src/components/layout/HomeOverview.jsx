@@ -96,8 +96,8 @@ export default function HomeOverview({ userId }) {
               <Link
                 className="flex items-center justify-between gap-4 py-3"
                 to={
-                  ["pending", "claimed"].includes(request.status)
-                    ? "/sessions/" + request.id
+                  request.session?.id && ["pending", "claimed"].includes(request.status)
+                    ? "/sessions/" + request.session.id
                     : "/study-request?tab=activity"
                 }
               >

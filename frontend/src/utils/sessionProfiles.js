@@ -9,8 +9,17 @@ export function normalizeSession(data) {
   if (!data?.succes || typeof data.succes !== 'object' || Array.isArray(data.succes) || !Number.isSafeInteger(Number(data.succes.id)) || Number(data.succes.id) <= 0) {
     throw new Error('Unexpected session response.');
   }
+  const session = data.succes;
+  if (!session.request || session.request.id !== session.request_id) {
+    throw new Error('Unexpected session request.');
+  }
   return {
-    succes: data.succes,
+    succes: {
+      ...session.request,
+      session_id: session.id,
+      helper_id: session.helper_id,
+      meetup: session.meetup,
+    },
     profiles: {
       asker: normalizeProfile(data.profiles?.asker ?? data.Profiles?.askerOne),
       helper: normalizeProfile(data.profiles?.helper ?? data.Profiles?.helperOne),

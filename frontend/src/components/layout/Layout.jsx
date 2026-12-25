@@ -50,6 +50,7 @@ function SidebarLinks({ onNavigate }) {
 
 export default function Layout({ themeButton }) {
   const location = useLocation();
+  const isGroups = /^\/groups(?:\/|$)/.test(location.pathname);
   const { user } = useAuth();
   const menu = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -84,8 +85,8 @@ export default function Layout({ themeButton }) {
   );
 
   return (
-    <div className="min-h-screen bg-bg">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
+    <div className={`min-h-screen bg-bg ${isGroups ? "groups-layout" : ""}`}>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-surface lg:flex ${isGroups ? "w-[15.5rem]" : "w-64"}`}>
         <div className="flex h-16 items-center border-b border-line px-6">
           {brand}
         </div>
@@ -150,7 +151,7 @@ export default function Layout({ themeButton }) {
           </div>
         </div>
       </dialog>
-      <div className="min-w-0 lg:pl-64">
+      <div className={`min-w-0 ${isGroups ? "lg:pl-[15.5rem]" : "lg:pl-64"}`}>
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur-md lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -162,14 +163,15 @@ export default function Layout({ themeButton }) {
             >
               <Menu size={20} />
             </button>
-            <h1 className="truncate text-lg font-bold">{title}</h1>
+            {isGroups && <span className="truncate text-lg font-bold lg:hidden">StudyPeer</span>}
+            <h1 className={`truncate text-lg font-bold ${isGroups ? "hidden lg:block" : ""}`}>{title}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {themeButton}
             <HeaderAccount />
           </div>
         </header>
-        <main className="app-content mx-auto min-w-0 max-w-6xl px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8">
+        <main className={`app-content mx-auto min-w-0 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-8 ${isGroups ? "max-w-[96rem]" : "max-w-6xl"}`}>
           <Outlet />
         </main>
       </div>

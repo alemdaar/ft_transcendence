@@ -1,39 +1,33 @@
-import {
-  Users,
-  MessageSquare,
-  FolderOpen,
-  Megaphone,
-  UserPlus,
-} from "lucide-react";
+import { Inbox, UsersRound } from "lucide-react";
 import SectionTabs from "../ui/SectionTabs";
+import GroupMoreMenu from "./GroupMoreMenu";
 
 export default function GroupWorkspaceTabs({
   id,
   value,
   onChange,
-  memberCount,
   showRequests,
+  requestCount,
 }) {
-  const tabs = [
-    {
-      value: "announcements",
-      label: "Announcements",
-      icon: Megaphone,
-      soon: true,
-    },
-    { value: "chat", label: "Chat", icon: MessageSquare, soon: true },
-    { value: "resources", label: "Resources", icon: FolderOpen, soon: true },
-    { value: "members", label: "Members", icon: Users, count: memberCount },
-  ];
-  if (showRequests)
-    tabs.push({ value: "requests", label: "Join requests", icon: UserPlus });
+  const tabs = [{ value: "members", label: "Members", icon: UsersRound }];
+  if (showRequests) {
+    tabs.push({ value: "requests", label: "Join requests", mobileLabel: "Requests", icon: Inbox, count: requestCount });
+  }
+
   return (
-    <SectionTabs
-      id={id}
-      label="Group workspace"
-      tabs={tabs}
-      value={value}
-      onChange={onChange}
-    />
+    <div className={`grid border-t border-line px-2 md:flex md:px-4 ${showRequests ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div className={showRequests ? "col-span-2 min-w-0" : "min-w-0"}>
+        <SectionTabs
+          id={id}
+          label="Group workspace"
+          tabs={tabs}
+          value={value}
+          onChange={onChange}
+          variant="navigation"
+          className="border-b-0 md:[--tab-width:10.75rem]"
+        />
+      </div>
+      <GroupMoreMenu />
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
 import { once } from 'node:events';
 import { createServer } from 'vite';
-import config from '../../vite.config.js';
+import config from '../vite.config.js';
 
 test('group API reaches the group service and group pages remain React routes', async () => {
   const seen = [];
