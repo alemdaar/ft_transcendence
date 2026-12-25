@@ -48,7 +48,7 @@ export const authUser = (req, res, next) => {
                 error: "Access token expired",
                 code: "TOKEN_EXPIRED"
             });
-
+            
         // Invalid JWT, malformed JWT or invalid signature.
         return res.status(401).json({
             error: "Invalid access token",
