@@ -157,7 +157,6 @@ Example public user object:
     "intraId": 123456,
     "avatarUrl": null,
     "campus": "Tétouan",
-    "points": 0,
     "displayname": "Student Name",
     "location": null
 }
@@ -171,7 +170,7 @@ Profile retrieval and updates return this object inside `{user: ...}`.
 - `location`: up to 80 characters or null.
 - `avatarUrl`: null only, to remove the current avatar. Use the avatar upload endpoint to set a new image.
 
-At least one field is required. Identity fields, campus and points cannot be modified.
+At least one field is required. Identity fields and campus cannot be modified.
 
 ### Avatar Upload
 

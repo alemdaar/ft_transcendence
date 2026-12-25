@@ -48,7 +48,6 @@ export async function getPublicProfile(userId: number) {
             avatarUrl: true,
             campus: true,
             location: true,
-            points: true
         }
     });
 

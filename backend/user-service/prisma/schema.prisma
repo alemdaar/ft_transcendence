@@ -28,7 +28,6 @@ model User {
   avatarUrl String?
   campus    String
 
-  points        Int            @default(0)
   authVersion   Int            @default(0)
   passwordReset PasswordReset?
 

@@ -1532,7 +1532,6 @@ test("PostgreSQL authentication integration", async t => {
             avatarUrl: user.avatarUrl,
             campus: user.campus,
             location: user.location,
-            points: user.points
         });
     });
 

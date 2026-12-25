@@ -8,12 +8,12 @@ import type { FortyTwoUser } from "./fortytwo.service";
 
 export const publicUserSelect = {
     id: true, email: true, username: true, intraId: true, avatarUrl: true,
-    campus: true, points: true, displayname: true, location: true
+    campus: true, displayname: true, location: true
 };
 
 export function publicUser(user: User) {
-    const { id, email, username, intraId, avatarUrl, campus, points, displayname, location } = user;
-    return { id, email, username, intraId, avatarUrl, campus, points, displayname, location };
+    const { id, email, username, intraId, avatarUrl, campus, displayname, location } = user;
+    return { id, email, username, intraId, avatarUrl, campus, displayname, location };
 }
 
 function checkCooldown(pending: PendingRegistration) {
