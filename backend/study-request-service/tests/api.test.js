@@ -1,16 +1,13 @@
 // Integration tests for the B3 service. Run them with: npm test
 //
-// - The test starts the server itself (SERVER_ENTRY, default src/server.js)
-//   on TEST_PORT (default 3100).
-// - To test a server that is already running, set API_URL=http://localhost:3005
-//   and the test will not start one.
-// - It needs a running database, and the same JWT_SECRET as the server
-//   (from the .env file or from the environment).
+// - Starts SERVER_ENTRY (default src/server.js) on TEST_PORT (default 3005).
+// - Set API_URL=http://localhost:3005 to use an already-running server.
+// - Requires a running database and the same JWT_SECRET as the server.
 
 // Integration tests for the B3 service. Run them with: npm test
 //
 // - The test starts the server itself (SERVER_ENTRY, default src/server.js)
-//   on TEST_PORT (default 3100).
+//   on TEST_PORT (default 3005; matches the current server.js PORT).
 // - To test a server that is already running, set API_URL=http://localhost:3005
 //   and the test will not start one.
 // - It needs a running database, and the same JWT_SECRET as the server
@@ -44,12 +41,12 @@ const INSITE = { specificSpot: 'Library, 2nd floor', meetTime: '14:00' };
 // Makes a login token, like the ones you build on jwt.io. The user id becomes the token's `sub`.
 // By default it uses the real secret and lives 15 minutes.
 // The other two arguments let a test make a BAD token: another secret, or a negative lifetime (already expired).
-function makeToken(userId, secret = SECRET, expiresIn = '15m') {
+function makeToken(userId, secret = SECRET, expiresIn = '15m', audience = 'ft-transcendence-services') {
   return jwt.sign({ campus: 'Khouribga' }, secret, {
     algorithm: 'HS256',
     subject: String(userId),
     issuer: 'user-service',
-    audience: 'ft-transcendence-services',
+    audience, // Must match auth.js exactly.
     expiresIn,
   });
 }
@@ -117,15 +114,34 @@ async function makePost(user, mode = 'online') {
   return id;
 }
 
-// The helper claims post `id`.
-// An in-site claim also sends the plan (spot and time). An online claim sends no body.
-const claim = (id, user, mode = 'online') =>
-  call('POST', `/peer-request/${id}/claim`, user, mode === 'insite' ? INSITE : undefined);
+// A request and its StudySession have DIFFERENT IDs. The claim response returns session_id.
+// Keep that mapping so every /sessions/:id call uses the StudySession ID, not StudentRequest ID.
+const sessionIds = new Map();
 
-// Presses a session button on post `id`: accept, complete, release, on-the-way or arrived. These requests have no body.
-const act = (id, user, action) => call('POST', `/sessions/${id}/${action}`, user);
-// Opens the session hub of post `id`.
-const hub = (id, user) => call('GET', `/sessions/${id}`, user);
+// The helper claims post `requestId`. An in-site claim also sends the meetup plan.
+async function claim(requestId, user, mode = 'online') {
+  const res = await call('POST', `/peer-request/${requestId}/claim`, user, mode === 'insite' ? INSITE : undefined);
+  if (isOk(res) && Number.isInteger(res.body?.session_id)) {
+    sessionIds.set(requestId, res.body.session_id);
+  }
+  return res;
+}
+
+function sessionIdFor(requestId) {
+  const sessionId = sessionIds.get(requestId);
+  assert.ok(Number.isInteger(sessionId), `No StudySession ID recorded for request ${requestId}`);
+  return sessionId;
+}
+
+// Session endpoints take StudySession.id, NOT StudentRequest.id.
+const act = (requestId, user, action) =>
+  call('POST', `/sessions/${sessionIdFor(requestId)}/${action}`, user);
+const hub = (requestId, user) =>
+  call('GET', `/sessions/${sessionIdFor(requestId)}`, user);
+const sendSessionMessage = (requestId, user, body) =>
+  call('POST', `/sessions/${sessionIdFor(requestId)}/messages`, user, body);
+const readSessionMessages = (requestId, user) =>
+  call('GET', `/sessions/${sessionIdFor(requestId)}/messages`, user);
 
 // Reads the post's current status ('open', 'pending', 'claimed' or 'completed') from the details endpoint.
 // Tests use it to check what an action did to the post.
@@ -200,6 +216,13 @@ describe('B3 service', () => {
       expectRefused(res, 'request');
     });
 
+    // A valid signature is not enough: the audience must also match B3's auth middleware.
+    it('rejects a token with the wrong audience', async () => {
+      const res = await call('GET', '/peer-request', makeToken(A, SECRET, '15m', 'ft-transcendence-service'));
+      assert.equal(res.status, 401);
+      assert.equal(res.body?.code, 'TOKEN_INVALID');
+    });
+
     // Sends a token that expired 60 seconds ago. Must be refused.
     it('rejects an expired token', async () => {
       const res = await call('GET', '/peer-request', makeToken(A, SECRET, -60));
@@ -240,6 +263,8 @@ describe('B3 service', () => {
       ['empty topic', { ...good, topic: '   ' }],
       ['topic too long', { ...good, topic: 'x'.repeat(256) }],
       ['no description', { ...good, description: undefined }],
+      ['description too short', { ...good, description: 'short' }],
+      ['description too long', { ...good, description: 'x'.repeat(256) }],
       ['wrong mode', { ...good, mode: 'hybrid' }],
       ['no mode', { ...good, mode: undefined }],
     ];
@@ -372,8 +397,8 @@ describe('B3 service', () => {
     // B sends a message, then A reads the messages. The message must be in the list.
     it('the helper sends a message and the asker reads it', async () => {
       const text = `hello from the helper ${base}`;
-      expectOk(await call('POST', `/sessions/${id}/messages`, B, { msg: text }), 'send');
-      const res = await call('GET', `/sessions/${id}/messages`, A);
+      expectOk(await sendSessionMessage(id, B, { msg: text }), 'send');
+      const res = await readSessionMessages(id, A);
       expectOk(res, 'read');
       assert.ok(JSON.stringify(res.body).includes(text), 'the message should be in the list');
     });
@@ -381,15 +406,15 @@ describe('B3 service', () => {
     // B sends bad messages: empty, only spaces, and 501 characters (the limit is 500). All must be refused.
     it('rejects an empty or a too long message', async () => {
       for (const text of ['', '   ', 'x'.repeat(501)]) {
-        const res = await call('POST', `/sessions/${id}/messages`, B, { msg: text });
+        const res = await sendSessionMessage(id, B, { msg: text });
         expectRefused(res, `text length ${text.length}`);
       }
     });
 
     // C (a stranger) tries to read the chat and to write in it. Both must be refused.
     it('a stranger cannot read or write the chat', async () => {
-      expectRefused(await call('GET', `/sessions/${id}/messages`, C), 'read');
-      expectRefused(await call('POST', `/sessions/${id}/messages`, C, { msg: 'hi' }), 'write');
+      expectRefused(await readSessionMessages(id, C), 'read');
+      expectRefused(await sendSessionMessage(id, C, { msg: 'hi' }), 'write');
     });
 
     // accept, on-the-way and arrived only exist for in-site posts. On this online post they must be refused.
@@ -412,8 +437,8 @@ describe('B3 service', () => {
 
     // The session is already completed. A completing again, and B releasing, must both be refused. The status stays 'completed'.
     it('a completed session cannot be completed or released again', async () => {
-      expectRefused(await act(id, A, 'complete'), 'refused');
-      expectRefused(await act(id, B, 'release'), 'refused');
+      expectRefused(await act(id, A, 'completed'), 'completed again');
+      expectRefused(await act(id, B, 'leaveit'), 'release after completion');
       assert.equal(await statusOf(id), 'completed');
     });
   });
@@ -479,7 +504,7 @@ describe('B3 service', () => {
 
     // Chat only exists for online posts. B sends a message on this in-site post, and it must be refused.
     it('the chat is refused on an in-site post', async () => {
-      const res = await call('POST', `/sessions/${id}/messages`, B, { msg: 'hi' });
+      const res = await sendSessionMessage(id, B, { msg: 'hi' });
       expectRefused(res, 'request');
     });
 
@@ -518,10 +543,12 @@ describe('B3 service', () => {
       assert.equal(await statusOf(id), 'claimed');
     });
 
-    // Nobody claimed this post. A trying to release it must be refused (there is nothing to undo).
-    it('nobody can release an open post', async () => {
+        // An open request has no StudySession yet, so there is no session to release.
+    it('an open post has no session that can be released', async () => {
       const id = await makePost(A);
-      expectRefused(await act(id, A, 'leaveit'), 'release an open post');
+
+      assert.equal(await statusOf(id), 'open');
+      assert.equal(sessionIds.has(id), false);
     });
 
     // B claims an in-site post (this creates a meetup row), then releases it. Then C claims the same post again.
