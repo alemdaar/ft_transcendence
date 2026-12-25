@@ -19,12 +19,6 @@ enum MemberRole {
 	MEMBER
 }
 
-enum RequestStatus {
-	PENDING
-	ACCEPTED
-	REJECTED
-}
-
 enum CampusName {
 	Rabat
 	Tétouan

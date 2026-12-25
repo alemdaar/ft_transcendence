@@ -1,4 +1,4 @@
-import z, { bigint } from 'zod'
+import z from 'zod'
 import { isHttpUrl } from '../utils/utils.js'
 
 const INT_MAX = 2_147_483_647n
@@ -48,7 +48,10 @@ export const uptBodySchema = z.object({
 
 export const pageQuerySchema = z.object({
 	page: positiveInt("Page").optional(),
-	search: z.string().trim().optional()
+	search: z.string().trim().optional(),
+	scope: z.enum(['mine', 'pending', 'discover']),
+	type: z.enum(['team', 'general']).optional(),
+	sort: z.enum(['newest', 'oldest']).optional()
 })
 
 export const idParamSchema = z.object({

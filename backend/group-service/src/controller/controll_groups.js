@@ -1,5 +1,6 @@
 import { db } from '../db.js'
-import { handleError } from '../utils/utils.js'
+import AppError from '../utils/AppError.js'
+import { APP_ERROR_CODE, handleError } from '../utils/utils.js'
 import path from 'node:path'
 import {unlink} from 'node:fs/promises'
 
@@ -134,45 +135,33 @@ const PaginateGroups = async (conditions, page, sort) => {
 }
 
 export const getGroups = async (req, res) => {
-
 	const UID = req.user.sub
 	const page = pagination(req.query.page)
-	if (page.error)
-		return res.status(400).json(page);
+	const { scope, type, search, sort } = req.query
 
-	const scope = req.query.scope
 	try {
 		if (scope === 'mine' || scope === 'pending') {
-			const GroupCondition = scope === 'mine' ? {members : {some: { userID: UID }}} 
-													: {joinTeams : {some: { userID: UID}}}
-			const result = await PaginateGroups(GroupCondition, page)
-			return res.status(200).json(result)
-		}
-		if (scope === 'discover') {
-			if (req.query.type !== undefined 
-			&& req.query.type !== 'team' 
-			&& req.query.type !== 'general') {
-				return res.status(400).json({error: 'type must be team or general'})
-			}
-			const {type, search, sort} = req.query
-			// retrieve all groups based on type and search queries
-			const GroupCondition = {
-				AND: [
-					{members: {none: {userID: req.user.sub}}},
-					{joinTeams: {none: {userID: req.user.sub}}},
-					FilterAndSearch(type, req.user.campus, search)
-				]
-			}
+			const GroupCondition = scope === 'mine'
+				? { members: { some: { userID: UID } } }
+				: { joinTeams: { some: { userID: UID } } }
 			const result = await PaginateGroups(GroupCondition, page, sort)
-
 			return res.status(200).json(result)
 		}
-		return res.status(400).json({ error: 'scope must be "mine" or "discover"' })
+
+		// scope === 'discover'
+		const GroupCondition = {
+			AND: [
+				{ members: { none: { userID: UID } } },
+				{ joinTeams: { none: { userID: UID } } },
+				FilterAndSearch(type, req.user.campus, search)
+			]
+		}
+		const result = await PaginateGroups(GroupCondition, page, sort)
+		return res.status(200).json(result)
 	} catch (error) {
-		console.error(error);
-		res.status(500).json({ error: 'Failed to fetch groups' });
+		console.error(error)
+		return res.status(500).json({ error: 'Failed to fetch groups' })
 	}
-	
 }
 
 export const getOneGroup = async (req, res) => {
@@ -221,7 +210,7 @@ export const deleteGroup = async (req, res) => {
 		})
 		if (filePaths.length > 0) {
 			await Promise.allSettled(
-				filePaths.map((p) => unlink(path.resolve(p)).catch(() => {}))
+				filePaths.map((p) => unlink(path.resolve(p)))
 			)
 		}
 		return res.status(200).json({message: 'group deleted', deletedGroup})

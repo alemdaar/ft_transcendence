@@ -1,6 +1,3 @@
-import { db } from "../db.js"
-import AppError from "./AppError.js"
-
 export const APP_ERROR_CODE = 'GSP123'
 export const PRISMA_ERROR_CODE = 'P2025'
 

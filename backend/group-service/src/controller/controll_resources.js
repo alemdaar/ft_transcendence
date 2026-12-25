@@ -205,7 +205,7 @@ export const deleteResource = async (req, res) => {
 
 		// delete File from disk
 		if (resource.type === 'FILE') {
-			await unlink(resource.content).catch(() => {})
+			await unlink(path.resolve(resource.content)).catch(() => {})
 		}
 		return res.status(200).json({ message: 'Resource deleted successfully.' })
 	} catch (error) {
