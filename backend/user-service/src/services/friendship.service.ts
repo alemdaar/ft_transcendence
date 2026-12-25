@@ -21,7 +21,7 @@ export async function sendFriendRequest(senderId: number, receiverId: number) {
 }
 
 export async function acceptFriendRequest(friendshipId: number, userId: number) {
-    const [friendship] = await prisma.friendship.updateManyAndReturn({
+    const [friendship] = await prisma.friendship.updateManyAndReturn({ // Using updateManyAndReturn to ensure we get the updated record because updateMany does not return the updated record
         where: {
             id: friendshipId,
             receiverId: userId,
