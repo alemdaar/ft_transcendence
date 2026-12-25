@@ -60,7 +60,7 @@ export const findUserById = (id: number) => prisma.user.findUnique({ where: { id
 function profileData(profile: FortyTwoUser) {
     const primaryCampusId = profile.campus_users?.find(c => c.is_primary)?.campus_id;
     return {
-        username: profile.login, intraId: profile.id, avatarUrl: profile.image?.link,
+        username: profile.login, intraId: profile.id, avatarUrl: null,
         campus: profile.campus?.find(c => c.id === primaryCampusId)?.name ?? profile.campus?.[0]?.name ?? "1337",
         displayname: profile.displayname, location: profile.location
     };
