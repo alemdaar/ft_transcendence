@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { normalizeSession, normalizeProfile } from '../utils/sessionProfiles.js';
 import { apiErrorMessage } from '../utils/apiError.js';
+import { sortStudyRequests } from '../utils/studyRequestOrder.js';
 
 async function loadService(name) {
   let code = await readFile(new URL('../services/' + name + '.js', import.meta.url), 'utf8');
   code = code.replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.studyTestFetch(...args);');
-  for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js']) {
+  for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js', '../utils/studyRequestOrder.js']) {
     code = code.replace(path, new URL(path, new URL('../services/', import.meta.url)).href);
   }
   return import('data:text/javascript,' + encodeURIComponent(code));
@@ -137,6 +138,18 @@ test('feed supports documented and current list shapes and server errors', async
   await assert.rejects(api.getStudyRequests(), /Database unavailable/);
 });
 
+test('study requests sort by creation date, breaking ties by ID without changing the input', () => {
+  const requests = [
+    { id: 4, created_at: '2026-12-14T12:00:00Z' },
+    { id: 1, created_at: '2026-12-15T12:00:00Z' },
+    { id: 3, created_at: '2026-12-15T12:00:00Z' },
+  ];
+  assert.deepEqual(sortStudyRequests(requests).map(({ id }) => id), [3, 1, 4]);
+  assert.deepEqual(sortStudyRequests(requests, 'oldest').map(({ id }) => id), [4, 1, 3]);
+  assert.deepEqual(sortStudyRequests([...requests, { id: 2 }]).map(({ id }) => id), [4, 3, 2, 1]);
+  assert.deepEqual(requests.map(({ id }) => id), [4, 1, 3]);
+});
+
 test('claims send meetup data only for on-site requests', async () => {
   const api = await loadService('studyRequests');
   globalThis.studyTestFetch = async (path, options) => {
@@ -152,6 +165,24 @@ test('claims send meetup data only for on-site requests', async () => {
     return reply({ succes: 'pending' });
   };
   await api.claimRequest(7, meetup);
+});
+
+test('posting a study request validates trimmed text before fetching', async () => {
+  const { createStudyRequest } = await loadService('studyRequests');
+  const fields = { topic: '  C pointers  ', mode: 'online', description: '\nReview pointers together.\n' };
+  globalThis.studyTestFetch = async () => assert.fail('Invalid text must not be sent');
+  await assert.rejects(createStudyRequest({ ...fields, topic: '   \t  ' }), /topic.*5 characters/);
+  await assert.rejects(createStudyRequest({ ...fields, topic: '    C ' }), /topic.*5 characters/);
+  await assert.rejects(createStudyRequest({ ...fields, description: '   \n  \t  ' }), /description.*10 characters/);
+  globalThis.studyTestFetch = async (path, options) => {
+    assert.equal(path, '/peer-request');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      topic: 'C pointers', mode: 'online', description: 'Review pointers together.',
+    });
+    return reply({ message: 'Created' }, 201);
+  };
+  await createStudyRequest(fields);
 });
 
 test('validation errors are readable text rather than object strings', () => {

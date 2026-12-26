@@ -1,4 +1,5 @@
 import { apiErrorMessage } from "../utils/apiError.js";
+import { sortStudyRequests } from "../utils/studyRequestOrder.js";
 import { studyFetch } from "./studyFetch";
 export async function getStudyRequests(signal) {
   const response = await studyFetch("/peer-request", {
@@ -20,22 +21,20 @@ export async function getStudyRequests(signal) {
   const posts = data?.allPost ?? data?.succes ?? data?.success;
   if (!Array.isArray(posts))
     throw new Error("The server returned an unexpected response.");
-  if (posts.every((post) => Number.isFinite(Date.parse(post.created_at)))) {
-    return [...posts].sort(
-      (a, b) =>
-        Date.parse(a.created_at) - Date.parse(b.created_at) ||
-        Number(a.id) - Number(b.id),
-    );
-  }
-  return [...posts].sort((a, b) => Number(a.id) - Number(b.id));
+  return sortStudyRequests(posts, "oldest");
 }
 
 export async function createStudyRequest({ topic, mode, description }) {
+  const cleanTopic = topic.trim();
+  const cleanDescription = description.trim();
+  if (cleanTopic.length < 5) throw new Error("Enter a topic with at least 5 characters.");
+  if (cleanDescription.length < 10) throw new Error("Enter a description with at least 10 characters.");
+
   const response = await studyFetch("/peer-request", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic, mode, description }),
+    body: JSON.stringify({ topic: cleanTopic, mode, description: cleanDescription }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {

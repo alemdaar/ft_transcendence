@@ -1,40 +1,47 @@
-import { Clock, MapPin, Monitor } from "lucide-react";
+import { useState } from "react";
 import CardDescription from "../ui/CardDescription";
+import { StudyRequestCampusBadge, StudyRequestModeBadge, StudyRequestStatusBadge } from "./StudyRequestBadges";
 
-export default function StudyRequestCard({ request, children }) {
+function RequestPostedTime({ date }) {
+  const [now] = useState(() => Date.now());
+  const timestamp = Date.parse(date);
+  if (!Number.isFinite(timestamp)) return null;
+
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60000));
+  const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+  let label = "Just now";
+  if (minutes >= 1440) label = format.format(-Math.floor(minutes / 1440), "day");
+  else if (minutes >= 60) label = format.format(-Math.floor(minutes / 60), "hour");
+  else if (minutes > 0) label = format.format(-minutes, "minute");
+
   return (
-    <article className="flex h-full min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap gap-2">
-        <span
-          className={`badge ${request.status === "open" ? "badge-open" : request.status === "pending" ? "badge-team" : "bg-soft text-muted"}`}
-        >
-          <Clock size={13} aria-hidden="true" />
-          {request.status
-            ? request.status.charAt(0).toUpperCase() + request.status.slice(1)
-            : "Unknown status"}
-        </span>
-        <span
-          className={`badge ${request.mode === "online" ? "badge-online" : "badge-open"}`}
-        >
-          <Monitor size={13} aria-hidden="true" />
-          {request.mode === "online"
-            ? "Online"
-            : request.mode === "insite"
-              ? "On site"
-              : request.mode}
-        </span>
-        {request.campus && (
-          <span className="badge badge-campus">
-            <MapPin size={13} aria-hidden="true" />
-            {request.campus}
-          </span>
-        )}
+    <time dateTime={date} title={new Date(timestamp).toLocaleString()} className="text-xs text-muted">
+      {label}
+    </time>
+  );
+}
+
+export default function StudyRequestCard({ request, management, expandDescription = true, children }) {
+  return (
+    <article className="min-w-0 space-y-2.5 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <StudyRequestStatusBadge status={request.status} />
+        <div className="ms-auto flex items-center gap-2">
+          <RequestPostedTime date={request.created_at} />
+          {management}
+        </div>
       </div>
-      <h4 className="truncate h-7 break-words text-lg font-semibold leading-7">
+      <h3 dir="auto" className="text-[17px] leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">
         {request.topic}
-      </h4>
-      <CardDescription>{request.description}</CardDescription>
-      {children}
+      </h3>
+      <CardDescription expandable={expandDescription}>{request.description}</CardDescription>
+      {(request.mode || request.campus) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <StudyRequestModeBadge mode={request.mode} />
+          <StudyRequestCampusBadge campus={request.campus} />
+        </div>
+      )}
+      {children && <div className="mt-3 border-t border-line pt-3">{children}</div>}
     </article>
   );
 }

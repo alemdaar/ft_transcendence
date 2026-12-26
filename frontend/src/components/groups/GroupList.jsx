@@ -2,7 +2,7 @@ import Button from "../ui/Button";
 import GroupCard from "./GroupCard";
 import GroupEmptyState from "./GroupEmptyState";
 
-const gridClass = "grid gap-4 @min-[36rem]:grid-cols-2 @min-[56rem]:grid-cols-3 sm:gap-5";
+const gridClass = "grid items-start gap-4 @min-[36rem]:grid-cols-2 @min-[56rem]:grid-cols-3 sm:gap-5";
 
 export default function GroupList({
   groups,

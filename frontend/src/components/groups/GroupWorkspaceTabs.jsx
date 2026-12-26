@@ -1,6 +1,6 @@
 import { Inbox, UsersRound } from "lucide-react";
 import SectionTabs from "../ui/SectionTabs";
-import GroupMoreMenu from "./GroupMoreMenu";
+import GroupMoreMenu, { GroupUpcomingTabs } from "./GroupMoreMenu";
 
 export default function GroupWorkspaceTabs({
   id,
@@ -15,7 +15,7 @@ export default function GroupWorkspaceTabs({
   }
 
   return (
-    <div className={`grid border-t border-line px-2 md:flex md:px-4 ${showRequests ? "grid-cols-3" : "grid-cols-2"}`}>
+    <div className={`grid border-t border-line px-2 md:flex md:flex-wrap md:px-4 ${showRequests ? "grid-cols-3" : "grid-cols-2"}`}>
       <div className={showRequests ? "col-span-2 min-w-0" : "min-w-0"}>
         <SectionTabs
           id={id}
@@ -24,7 +24,8 @@ export default function GroupWorkspaceTabs({
           value={value}
           onChange={onChange}
           variant="navigation"
-          className="border-b-0 md:[--tab-width:10.75rem]"
+          desktopAfterFirst={<GroupUpcomingTabs />}
+          className="border-b-0 md:[--tab-width:8.5rem]"
         />
       </div>
       <GroupMoreMenu />

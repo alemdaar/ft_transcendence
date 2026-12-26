@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import useStudySession from "../hooks/useStudySession";
 import SessionRequestInfo from "../components/sessions/SessionRequestInfo";
@@ -14,6 +14,9 @@ import SessionProposal from "../components/sessions/SessionProposal";
 
 export default function StudySession() {
   const { id } = useParams();
+  const { state } = useLocation();
+  const returnSearch = typeof state?.studyRequestsSearch === "string" ? state.studyRequestsSearch : "?tab=activity";
+  const returnToClaims = new URLSearchParams(returnSearch).get("scope") === "iclaimed";
   const { data, loading, error, reload, updateRequest } = useStudySession(id);
   const userId = useStudyUserId();
   const proposalPending =
@@ -23,11 +26,11 @@ export default function StudySession() {
   return (
     <div className="space-y-7">
       <Link
-        to="/study-request?tab=activity"
+        to={{ pathname: "/study-request", search: returnSearch }}
         className="inline-flex items-center gap-2 text-sm text-muted hover:text-fg"
       >
-        <ArrowLeft size={18} />
-        Back to My Activity
+        <ArrowLeft size={18} className="rtl:rotate-180" aria-hidden="true" />
+        {returnToClaims ? "Back to My Claims" : "Back to My Requests"}
       </Link>
       <h2 className="text-2xl font-bold">Session Hub</h2>
       {loading && (

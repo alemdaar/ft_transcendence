@@ -176,8 +176,9 @@ export default function Layout({ themeButton }) {
         </main>
       </div>
       <nav
+        id="quick-navigation"
         aria-label="Quick navigation"
-        className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-surface py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-line bg-surface py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
       >
         {navigation
           .filter((item) => item.path)
@@ -187,10 +188,10 @@ export default function Layout({ themeButton }) {
               to={path}
               end
               className={({ isActive }) =>
-                `flex flex-col items-center gap-1 rounded-lg px-3 py-1 text-xs ${isActive ? "text-highlight" : "text-muted"}`
+                `flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1 text-center text-xs ${isActive ? "text-highlight" : "text-muted"}`
               }
             >
-              <Icon size={20} />
+              <Icon size={20} aria-hidden="true" />
               <span>{label}</span>
             </NavLink>
           ))}

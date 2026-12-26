@@ -1,44 +1,27 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import useRequestActivity from "../../hooks/useRequestActivity";
+import useStudyRequestFilters from "../../hooks/useStudyRequestFilters";
 import RequestStatusFilters from "./RequestStatusFilters";
 import RequestActivityList from "./RequestActivityList";
 import EditRequestModal from "./EditRequestModal";
 import DeleteRequestModal from "./DeleteRequestModal";
-import Button from "../ui/Button";
+import StudyRequestFilters from "./StudyRequestFilters";
 
 const activityStatuses = {
   mine: ["open", "pending", "claimed", "completed"],
   iclaimed: ["pending", "claimed"],
 };
 
-export default function MyRequestActivity() {
-  const [params, setParams] = useSearchParams();
-  const scope = params.get("scope") === "iclaimed" ? "iclaimed" : "mine";
-  const selected = params.get("status");
-  const status = activityStatuses[scope].includes(selected) ? selected : scope === "mine" ? "open" : "claimed";
-  function setStatus(value) {
-    setParams(current => {
-      const next = new URLSearchParams(current);
-      next.set("status", value);
-      return next;
-    }, { replace: true });
-  }
-  function setScope(value) {
-    if (value === scope) return;
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set("tab", "activity");
-      next.delete("status");
-      if (value === "iclaimed") next.set("scope", value);
-      else next.delete("scope");
-      return next;
-    });
-  }
+export default function MyRequestActivity({ scope }) {
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const { requests, loading, error, reload, removeRequest, updateRequest } = useRequestActivity(scope);
-  const visibleRequests = requests.filter(request => request.status === status);
+  const { params, search, campus, campuses, sort, matchingRequests, changeFilter, clearFilters } = useStudyRequestFilters(requests);
+  const statuses = activityStatuses[scope];
+  const selected = params.get("status");
+  const status = statuses.includes(selected) ? selected : scope === "mine" ? "open" : "claimed";
+  const visibleRequests = matchingRequests.filter(request => request.status === status);
+  const filtered = Boolean(search.trim() || campus);
 
   function saved(request) {
     updateRequest(request);
@@ -49,30 +32,27 @@ export default function MyRequestActivity() {
     setDeleting(null);
   }
   return (
-    <section className="space-y-5" aria-label="My request activity">
-      <div role="group" aria-label="Activity type" className="flex flex-wrap gap-2">
-        <Button
-          variant={scope === "mine" ? "primary" : "secondary"}
-          onClick={() => setScope("mine")}
-        >
-          My Requests
-        </Button>
-        <Button
-          variant={scope === "iclaimed" ? "primary" : "secondary"}
-          onClick={() => setScope("iclaimed")}
-        >
-          Requests I Claimed
-        </Button>
-      </div>
-      <RequestStatusFilters statuses={activityStatuses[scope]} status={status} onChange={setStatus} />
+    <section className="space-y-4" aria-label={scope === "mine" ? "Requests you posted" : "Requests you claimed"}>
+      <RequestStatusFilters statuses={statuses} status={status} onChange={value => changeFilter("status", value)} />
+      <StudyRequestFilters
+        search={search}
+        campus={campus}
+        campuses={campuses}
+        sort={sort}
+        onSearchChange={value => changeFilter("search", value)}
+        onCampusChange={value => changeFilter("campus", value)}
+        onSortChange={value => changeFilter("sort", value)}
+      />
       <RequestActivityList
-        key={scope + ":" + status}
+        key={JSON.stringify([scope, status, sort, search, campus])}
         requests={visibleRequests}
         loading={loading}
         error={error}
         scope={scope}
         status={status}
+        sort={sort}
         onRetry={reload}
+        onClearFilters={filtered ? () => clearFilters() : undefined}
         onEdit={setEditing}
         onDelete={setDeleting}
       />

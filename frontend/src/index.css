@@ -7,13 +7,6 @@
   margin: 0;
 }
 
-@media (min-width: 48rem) {
-  .group-more-dialog {
-    inset: var(--group-menu-y, 0) auto auto var(--group-menu-x, 0);
-    width: 16rem;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .group-more-dialog {
     opacity: 0;
@@ -222,6 +215,9 @@
   }
   .input {
     @apply w-full rounded-xl border-0 bg-bg px-4 py-3 text-sm text-fg ring-1 ring-inset ring-line placeholder:text-muted focus:ring-2 focus:ring-brand-500 transition-all;
+  }
+  .radio-option {
+    @apply flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-semibold peer-checked:border-current peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-highlight;
   }
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;

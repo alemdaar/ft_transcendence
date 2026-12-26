@@ -17,6 +17,25 @@ const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const member = { id: 9, userID: 89, role: 'MEMBER', joinedAt: '2026-11-18T10:55:05.657Z', profile: { id: 89, username: 'user_89', avatarUrl: '/avatar.png' } };
 
+test('creating a group skips whitespace-only names and descriptions before fetching', async () => {
+  const groupSource = (await readFile(new URL('../services/groups.js', import.meta.url), 'utf8'))
+    .replace("'./groupFetch'", JSON.stringify(fetchModule));
+  const { createGroup } = await import('data:text/javascript,' + encodeURIComponent(groupSource));
+  const fields = { name: '  C practice  ', type: 'team', description: '  Review C together.\n', memberLimit: 3 };
+  globalThis.groupTestFetch = async () => assert.fail('Invalid text must not be sent');
+  await assert.rejects(createGroup({ ...fields, name: '   \t  ' }), /group name.*3 characters/);
+  await assert.rejects(createGroup({ ...fields, description: '   \n  \t  ' }), /description for the group/);
+  globalThis.groupTestFetch = async (path, options) => {
+    assert.equal(path, '/api/groups');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+      name: 'C practice', type: 'team', description: 'Review C together.', memberLimit: 3,
+    });
+    return reply({ message: 'Created' }, 201);
+  };
+  await createGroup(fields);
+});
+
 test('members and join requests use GET without a body and support profile fallbacks', async () => {
   const controller = new AbortController();
   for (const [method, suffix, row] of [['getGroupMembers', 'members', member], ['getGroupJoinRequests', 'join-request', { id: 45, userID: 89, requestedAt: member.joinedAt, profile: member.profile }]]) {
@@ -35,6 +54,24 @@ test('members and join requests use GET without a body and support profile fallb
       assert.equal(result.data[0].userID, 89);
     }
   }
+});
+
+test('group cards read the signed-in user’s role by user ID from the member list', async () => {
+  const { signal } = new AbortController();
+  globalThis.groupTestFetch = async (path, options) => {
+    assert.equal(path, '/api/groups/7/members');
+    assert.equal(options.signal, signal);
+    return reply({ ProfilesLoaded: false, data: [
+      { id: 65, userID: 90, role: 'OWNER' },
+      { id: 89, userID: 65, role: 'ADMIN' },
+      { id: 9, userID: 89, role: 'MEMBER' },
+    ] });
+  };
+  for (const [userId, role] of [['90', 'OWNER'], [65, 'ADMIN'], [89, 'MEMBER'], [9, null]]) {
+    assert.equal(await api.getGroupMemberRole(7, userId, signal), role);
+  }
+  globalThis.groupTestFetch = async () => reply({ error: 'Unavailable' }, 500);
+  await assert.rejects(api.getGroupMemberRole(7, 90, signal), /Unavailable/);
 });
 
 test('promotion and demotion use membership row ID and the exact PATCH body', async () => {

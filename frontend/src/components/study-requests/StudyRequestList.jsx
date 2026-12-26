@@ -1,6 +1,6 @@
 import LiveRequestActions from './LiveRequestActions';
-import Button from "../ui/Button";
 import StudyRequestCard from "./StudyRequestCard";
+import StudyRequestResults from "./StudyRequestResults";
 
 export default function StudyRequestList({
   loading,
@@ -12,56 +12,17 @@ export default function StudyRequestList({
   onDetails,
   onClaimed,
 }) {
-  if (loading) {
-    return (
-      <p role="status" className="py-12 text-center text-sm text-muted">
-        Loading study requests…
-      </p>
-    );
-  }
-
-  if (error) {
-    return (
-      <div
-        role="alert"
-        className="rounded-xl border border-danger-line bg-danger-soft p-5 text-danger"
-      >
-        <p className="mb-4 text-sm">{error}</p>
-        <Button variant="secondary" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  if (totalCount === 0) {
-    return (
-      <p role="status" className="py-12 text-center text-sm text-muted">
-        No posts created yet.
-      </p>
-    );
-  }
-
-  if (requests.length === 0) {
-    return (
-      <div role="status" className="py-12 text-center">
-        <p className="mb-4 text-sm text-muted">
-          No requests match your search or campus.
-        </p>
-        <Button variant="secondary" onClick={onClearFilters}>
-          Clear filters
-        </Button>
-      </div>
-    );
-  }
+  const empty = totalCount === 0
+    ? { title: "No posts created yet.", description: "Open requests from other students will appear here." }
+    : { title: "No matching requests.", description: "Try a different search, campus or study mode.", onClear: onClearFilters };
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <StudyRequestResults loading={loading} error={error} onRetry={onRetry} empty={requests.length ? null : empty}>
       {requests.map((request) => (
-        <StudyRequestCard key={request.id} request={request}>
+        <StudyRequestCard key={request.id} request={request} expandDescription={false}>
           <LiveRequestActions request={request} onDetails={onDetails} onClaimed={onClaimed} />
         </StudyRequestCard>
       ))}
-    </div>
+    </StudyRequestResults>
   );
 }

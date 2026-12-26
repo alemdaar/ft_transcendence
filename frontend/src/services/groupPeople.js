@@ -21,6 +21,12 @@ export async function getGroupMembers(groupId, signal) {
   return normalizeGroupPeople(await request(groupId, '/members', { signal }), 'members');
 }
 
+export async function getGroupMemberRole(groupId, userId, signal) {
+  const { data: members } = await getGroupMembers(groupId, signal);
+  const id = Number(userId);
+  return members.find(member => member.userID === id)?.role ?? null;
+}
+
 export async function getGroupJoinRequests(groupId, signal) {
   return normalizeGroupPeople(await request(groupId, '/join-request', { signal }), 'requests');
 }

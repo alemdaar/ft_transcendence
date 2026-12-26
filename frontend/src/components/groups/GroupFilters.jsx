@@ -1,6 +1,7 @@
-import { ArrowDownUp, Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useId, useState } from "react";
 import Button from "../ui/Button";
+import SortOrderButton from "../ui/SortOrderButton";
 
 export default function GroupFilters({ filters, onChange, scope }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -32,7 +33,7 @@ export default function GroupFilters({ filters, onChange, scope }) {
       >
         <SlidersHorizontal size={18} aria-hidden="true" />
       </Button>
-      <div id={filtersId} className={`col-span-2 grid-cols-2 gap-3 sm:contents ${filtersOpen ? "grid" : "hidden"}`}>
+      <div id={filtersId} className={`col-span-2 grid-cols-[minmax(0,1fr)_auto] gap-3 sm:contents ${filtersOpen ? "grid" : "hidden"}`}>
         <div className="relative min-w-0">
           <label htmlFor="group-type-filter" className="sr-only">Group type</label>
           <select
@@ -47,19 +48,7 @@ export default function GroupFilters({ filters, onChange, scope }) {
           </select>
           <SlidersHorizontal size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" />
         </div>
-        <div className="relative min-w-0">
-          <label htmlFor="group-sort" className="sr-only">Sort by</label>
-          <select
-            id="group-sort"
-            className="input filter-input min-h-11 ps-9"
-            value={filters.sort}
-            onChange={(event) => onChange("sort", event.target.value)}
-          >
-            <option value="">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
-          <ArrowDownUp size={16} aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted" />
-        </div>
+        <SortOrderButton sort={filters.sort} subject="groups" onChange={value => onChange("sort", value)} className="sm:w-full" compactOnMobile />
       </div>
     </div>
   );

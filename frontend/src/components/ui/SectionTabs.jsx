@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
 const layouts = {
   default: "flex gap-1 overflow-x-auto border-b border-line",
@@ -12,11 +12,16 @@ const tabLayouts = {
   segmented: "relative z-10 min-h-11 justify-center rounded-[0.625rem] px-2 py-2 text-sm",
 };
 
-export default function SectionTabs({ id, label, tabs, value, onChange, variant = "default", className = "" }) {
+export default function SectionTabs({ id, label, tabs, value, onChange, variant = "default", className = "", desktopAfterFirst }) {
   const list = useRef(null);
   const selectedIndex = tabs.findIndex(tab => tab.value === value);
   const navigation = variant === "navigation";
   const segmented = variant === "segmented";
+  const hasDesktopInsert = navigation && Boolean(desktopAfterFirst);
+  const underlineOffset = hasDesktopInsert ? {
+    "--mobile-tab-start": `${100 * selectedIndex / tabs.length}%`,
+    "--desktop-tab-start": selectedIndex === 0 ? "0px" : `calc(100% - ${tabs.length - selectedIndex} * var(--tab-width))`,
+  } : { transform: `translateX(calc(${selectedIndex * 100}% * var(--tab-direction)))` };
   useEffect(() => {
     if (variant !== "default") return;
     const container = list.current;
@@ -52,65 +57,69 @@ export default function SectionTabs({ id, label, tabs, value, onChange, variant 
       ref={list}
       role="tablist"
       aria-label={label}
-      className={`${layouts[variant]} [--tab-direction:1] rtl:[--tab-direction:-1] ${className}`}
+      className={`${layouts[variant]} [--tab-direction:1] rtl:[--tab-direction:-1] ${hasDesktopInsert ? "md:flex md:w-fit md:max-w-full" : ""} ${className}`}
       style={navigation ? { "--tab-count": tabs.length } : undefined}
     >
       {(navigation || segmented) && selectedIndex >= 0 && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out ${navigation
-            ? "start-0 bottom-0 h-[3px] w-[calc(100%/var(--tab-count))] px-3 md:w-[var(--tab-width)]"
+          className={`pointer-events-none absolute motion-safe:duration-200 motion-safe:ease-out ${hasDesktopInsert
+            ? "start-[var(--mobile-tab-start)] motion-safe:transition-[inset-inline-start] md:start-[var(--desktop-tab-start)]"
+            : "motion-safe:transition-transform"} ${navigation
+            ? `bottom-0 h-[3px] w-[calc(100%/var(--tab-count))] px-3 md:w-[var(--tab-width)] ${hasDesktopInsert ? "" : "start-0"}`
             : "inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-[0.625rem] bg-surface shadow-sm"}`}
-          style={{ transform: `translateX(calc(${selectedIndex * 100}% * var(--tab-direction)))` }}
+          style={underlineOffset}
         >
           {navigation && <span className="block h-full rounded-full bg-highlight" />}
         </span>
       )}
       {tabs.map(
-        ({ value: tab, label: text, mobileLabel, icon: Icon, count, soon, disabled }, index) => (
-          <button
-            key={tab}
-            type="button"
-            role="tab"
-            id={`${id}-${tab}-tab`}
-            aria-label={mobileLabel ? text : undefined}
-            aria-controls={disabled ? undefined : `${id}-${tab}-panel`}
-            aria-describedby={count > 0 ? `${id}-${tab}-count` : undefined}
-            aria-selected={value === tab}
-            tabIndex={value === tab ? 0 : -1}
-            disabled={disabled}
-            onKeyDown={(event) => move(event, index)}
-            onClick={() => onChange(tab)}
-            className={`inline-flex items-center motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight disabled:opacity-65 ${tabLayouts[variant]} ${value === tab
-              ? `font-semibold text-highlight ${variant === "default" ? "border-highlight" : ""}`
-              : `text-muted enabled:hover:text-fg ${variant === "default" ? "border-transparent" : "font-medium enabled:hover:bg-soft"}`}`}
-          >
-            {Icon && (
-              <span className="relative shrink-0">
-                <Icon size={16} aria-hidden="true" className={navigation ? "size-[21px] md:size-[18px]" : undefined} />
-                {count > 0 && (
-                  <span aria-hidden="true" className="absolute -top-1.5 -end-3 rounded-full bg-selected px-1 text-[10px] leading-4 font-semibold text-highlight md:hidden">
-                    {count > 99 ? "99+" : count}
-                  </span>
-                )}
-              </span>
-            )}
-            {mobileLabel ? (
-              <>
-                <span className="md:hidden">{mobileLabel}</span>
-                <span className="hidden md:inline">{text}</span>
-              </>
-            ) : <span>{text}</span>}
-            {count > 0 && (
-              <span aria-hidden="true" className="hidden rounded-full bg-selected px-1.5 text-[10px] leading-4 font-semibold text-highlight md:inline">
-                {count > 99 ? "99+" : count}
-              </span>
-            )}
-            {count > 0 && <span id={`${id}-${tab}-count`} className="sr-only">{count} incoming requests</span>}
-            {soon && (
-              <span className="text-[10px] font-normal text-muted">Soon</span>
-            )}
-          </button>
+        ({ value: tab, label: text, mobileLabel, icon: Icon, count, countLabel = "incoming requests", soon, disabled }, index) => (
+          <Fragment key={tab}>
+            <button
+              type="button"
+              role="tab"
+              id={`${id}-${tab}-tab`}
+              aria-label={mobileLabel || count > 0 ? text : undefined}
+              aria-controls={disabled ? undefined : `${id}-${tab}-panel`}
+              aria-describedby={count > 0 ? `${id}-${tab}-count` : undefined}
+              aria-selected={value === tab}
+              tabIndex={value === tab ? 0 : -1}
+              disabled={disabled}
+              onKeyDown={(event) => move(event, index)}
+              onClick={() => onChange(tab)}
+              className={`inline-flex items-center motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight disabled:opacity-65 ${tabLayouts[variant]} ${hasDesktopInsert ? "md:w-[var(--tab-width)] md:shrink-0" : ""} ${value === tab
+                ? `font-semibold text-highlight ${variant === "default" ? "border-highlight" : ""}`
+                : `text-muted enabled:hover:text-fg ${variant === "default" ? "border-transparent" : "font-medium enabled:hover:bg-soft"}`}`}
+            >
+              {Icon && (
+                <span className="relative shrink-0">
+                  <Icon size={16} aria-hidden="true" className={navigation ? "size-[21px] md:size-[18px]" : undefined} />
+                  {count > 0 && (
+                    <span aria-hidden="true" className="absolute -top-1.5 -end-3 rounded-full bg-selected px-1 text-[10px] leading-4 font-semibold text-highlight md:hidden">
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </span>
+              )}
+              {mobileLabel ? (
+                <>
+                  <span className="md:hidden">{mobileLabel}</span>
+                  <span className="hidden md:inline">{text}</span>
+                </>
+              ) : <span>{text}</span>}
+              {count > 0 && (
+                <span aria-hidden="true" className="hidden rounded-full bg-selected px-1.5 text-[10px] leading-4 font-semibold text-highlight md:inline">
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
+              {count > 0 && <span id={`${id}-${tab}-count`} className="sr-only">{count} {countLabel}</span>}
+              {soon && (
+                <span className="text-[10px] font-normal text-muted">Soon</span>
+              )}
+            </button>
+            {hasDesktopInsert && index === 0 && <div className="hidden min-w-0 md:block">{desktopAfterFirst}</div>}
+          </Fragment>
         ),
       )}
     </div>

@@ -34,11 +34,16 @@ export async function getAllGroups(scope, signal) {
 }
 
 export async function createGroup(group) {
+  const name = group.name.trim();
+  const description = group.description?.trim();
+  if (name.length < 3) throw new Error("Enter a group name with at least 3 characters.");
+  if (description === "") throw new Error("Enter a description for the group.");
+
   const response = await groupFetch("/groups", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(group),
+    body: JSON.stringify({ ...group, name, description }),
   });
   return readResponse(response);
 }

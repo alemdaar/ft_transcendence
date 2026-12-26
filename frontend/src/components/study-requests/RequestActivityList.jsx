@@ -1,37 +1,43 @@
+import { useId } from 'react';
 import StudyRequestCard from './StudyRequestCard';
-import RequestActivityActions from './RequestActivityActions';
-import Button from '../ui/Button';
+import RequestActivityActions, { RequestManagementMenu } from './RequestActivityActions';
+import StudyRequestResults from './StudyRequestResults';
 import Pagination from '../ui/Pagination';
 import useStudyRequestPagination from '../../hooks/useStudyRequestPagination';
 
-export default function RequestActivityList({ requests, loading, error, scope, status, onRetry, onEdit, onDelete }) {
-  const { page, totalPages, setPage, pageRequests } = useStudyRequestPagination(requests);
-  if (loading) {
-    return <p role="status" className="py-12 text-center text-muted">Loading activity…</p>;
-  }
-  if (error) {
-    return (
-      <div role="alert">
-        <p className="mb-4 text-danger">{error}</p>
-        <Button onClick={onRetry}>Try again</Button>
-      </div>
-    );
-  }
-  if (requests.length === 0) {
-    return <p role="status" className="py-12 text-center text-muted">
-      No {status} requests.
-    </p>;
-  }
+export default function RequestActivityList({ requests, loading, error, scope, status, sort, onRetry, onClearFilters, onEdit, onDelete }) {
+  const menuName = useId();
+  const { page, totalPages, setPage, pageRequests } = useStudyRequestPagination(requests, sort);
+  const isMine = scope === 'mine';
+  const empty = onClearFilters ? {
+    title: `No matching ${isMine ? 'requests' : 'claims'}.`,
+    description: 'Try a different search or campus.',
+    onClear: onClearFilters,
+  } : {
+    title: `No ${status} ${isMine ? 'requests' : 'claims'}.`,
+    description: isMine
+      ? 'Requests you post with this status will appear here.'
+      : 'Requests you offer to help with will appear here as their status changes.',
+  };
+
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2">
-        {pageRequests.map(request => (
-          <StudyRequestCard key={request.id} request={request}>
-            <RequestActivityActions request={request} scope={scope} onEdit={onEdit} onDelete={onDelete} />
-          </StudyRequestCard>
-        ))}
-      </div>
-      <Pagination label="Study request pages" page={page} totalPages={totalPages} onChange={setPage} />
+      <StudyRequestResults loading={loading} error={error} onRetry={onRetry} empty={requests.length ? null : empty}>
+        {pageRequests.map(request => {
+          const canManage = isMine && request.status === 'open';
+          const hasSession = Boolean(request.session?.id) && ['pending', 'claimed'].includes(request.status);
+          return (
+            <StudyRequestCard
+              key={request.id}
+              request={request}
+              management={canManage && <RequestManagementMenu request={request} name={menuName} onEdit={onEdit} onDelete={onDelete} />}
+            >
+              {hasSession && <RequestActivityActions request={request} scope={scope} />}
+            </StudyRequestCard>
+          );
+        })}
+      </StudyRequestResults>
+      {!loading && !error && <Pagination label="Study request pages" page={page} totalPages={totalPages} onChange={setPage} />}
     </>
   );
 }

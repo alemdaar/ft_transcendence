@@ -1,17 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Crown, Ellipsis, Search, Shield, TriangleAlert, UserRound } from "lucide-react";
+import { Ellipsis, Search, TriangleAlert } from "lucide-react";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import SuccessNotice from "../ui/SuccessNotice";
 import GroupPerson from "./GroupPerson";
+import { GroupRoleBadge } from "./GroupBadges";
 import { changeGroupMemberRole, removeGroupMember } from "../../services/groupPeople";
 import { normalizeProfile } from "../../utils/sessionProfiles";
-
-const roles = {
-  OWNER: { label: "Owner", style: "bg-selected text-highlight", icon: Crown },
-  ADMIN: { label: "Admin", style: "badge-online", icon: Shield },
-  MEMBER: { label: "Member", style: "bg-soft text-muted", icon: UserRound },
-};
 
 const memberColumns = "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,1fr)]";
 
@@ -29,24 +24,38 @@ function MemberJoinedDate({ date, className }) {
 
 function closeMemberActions(menu) {
   menu.open = false;
-  menu.querySelector("summary").focus();
+  menu.querySelector("summary").focus({ preventScroll: true });
+}
+
+function positionMemberActions(details) {
+  const trigger = details.getBoundingClientRect();
+  const menu = details.querySelector("[data-member-actions]");
+  const quickNav = document.getElementById("quick-navigation");
+  const bottom = quickNav?.getClientRects().length
+    ? quickNav.getBoundingClientRect().top
+    : document.documentElement.clientHeight;
+
+  const below = bottom - trigger.bottom - 16;
+  const above = trigger.top - 16;
+  const openAbove = menu.scrollHeight + 2 > below && above > below;
+  menu.dataset.placement = openAbove ? "above" : "below";
+  menu.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`;
 }
 
 function MemberRoleCell({ member, menuName, canChangeRole, canRemove, disabled, onChangeRole, onRemove }) {
-  const { label, style, icon: RoleIcon } = roles[member.role];
   const memberName = member.profile?.name || "Unknown user";
   const leaving = member.isCurrentUser;
 
   return (
     <div className="flex min-w-0 items-center justify-end gap-2 sm:justify-start">
-      <span className={`badge shrink-0 whitespace-nowrap ${style}`}>
-        <RoleIcon size={14} aria-hidden="true" />
-        {label}
-      </span>
+      <GroupRoleBadge role={member.role} />
       {(canChangeRole || canRemove) && (
         <details
           name={menuName}
           className="relative"
+          onToggle={(event) => {
+            if (event.currentTarget.open) positionMemberActions(event.currentTarget);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Escape" && event.currentTarget.open) closeMemberActions(event.currentTarget);
           }}
@@ -62,7 +71,7 @@ function MemberRoleCell({ member, menuName, canChangeRole, canRemove, disabled, 
           >
             <Ellipsis size={18} aria-hidden="true" />
           </summary>
-          <div className="absolute end-0 top-full z-10 mt-2 w-44 rounded-xl border border-line bg-surface p-1 shadow-lg">
+          <div data-member-actions className="absolute end-0 top-full z-40 mt-2 w-44 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1 shadow-lg data-[placement=above]:top-auto data-[placement=above]:bottom-full data-[placement=above]:mt-0 data-[placement=above]:mb-2">
             {canChangeRole && (
               <Button
                 variant="ghost"
@@ -151,8 +160,18 @@ export default function GroupMembersSection({
       const menu = memberList.current?.querySelector("details[open]");
       if (menu && !menu.contains(event.target)) menu.open = false;
     }
+    function reposition() {
+      const menu = memberList.current?.querySelector("details[open]");
+      if (menu) positionMemberActions(menu);
+    }
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, { passive: true });
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition);
+    };
   }, []);
 
   function canRemove(member) {

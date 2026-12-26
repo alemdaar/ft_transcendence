@@ -3,8 +3,13 @@ import SuccessNotice from "../ui/SuccessNotice";
 import RequestDetailsModal from "./RequestDetailsModal";
 import StudyRequestFilters from "./StudyRequestFilters";
 import StudyRequestList from "./StudyRequestList";
+import RequestStatusFilters from "./RequestStatusFilters";
 import Pagination from "../ui/Pagination";
+import useStudyRequestFilters from "../../hooks/useStudyRequestFilters";
 import useStudyRequestPagination from "../../hooks/useStudyRequestPagination";
+
+const modeLabels = { all: "All", online: "Online", insite: "On site" };
+const modes = Object.keys(modeLabels);
 
 export default function StudyRequestFeed({
   requests,
@@ -16,45 +21,41 @@ export default function StudyRequestFeed({
   const [selected, setSelected] = useState(null);
   const [claimed, setClaimed] = useState(false);
   const dismissClaimed = useCallback(() => setClaimed(false), []);
-  const [search, setSearch] = useState("");
-  const [campus, setCampus] = useState("");
-  const normalizedCampus = campus.trim().replace(/\s+/g, " ").toLowerCase();
-  const query = search.trim().toLowerCase();
-  const visibleRequests = requests.filter(
-    (request) =>
-      (!campus ||
-        (request.campus || "").trim().replace(/\s+/g, " ").toLowerCase() ===
-          normalizedCampus) &&
-      `${request.topic || ""} ${request.description || ""}`
-        .toLowerCase()
-        .includes(query),
-  );
-  const { page, totalPages, setPage, pageRequests } = useStudyRequestPagination(visibleRequests);
+  const { params, search, sort, campus, campuses, matchingRequests, changeFilter, clearFilters } = useStudyRequestFilters(requests);
+  const selectedMode = params.get("mode");
+  const mode = modes.includes(selectedMode) ? selectedMode : "all";
+  const visibleRequests = mode === "all" ? matchingRequests : matchingRequests.filter(request => request.mode === mode);
+  const { page, totalPages, setPage, pageRequests } = useStudyRequestPagination(visibleRequests, sort);
 
-  function changeSearch(value) {
-    setSearch(value);
+  function changeFeedFilter(name, value) {
+    changeFilter(name, value);
     setPage(1);
   }
 
-  function changeCampus(value) {
-    setCampus(value);
+  function clearFeedFilters() {
+    clearFilters(["mode"]);
     setPage(1);
   }
 
   return (
-    <section aria-labelledby="feed-title" className="space-y-5">
-      <h3 id="feed-title" className="sr-only">
-        Live Feed{!loading && !error ? " (" + requests.length + ")" : ""}
-      </h3>
+    <section aria-labelledby="feed-title" className="space-y-4">
+      <h3 id="feed-title" className="sr-only">Live Feed</h3>
+      <RequestStatusFilters
+        statuses={modes} status={mode} label="Study mode" labels={modeLabels}
+        onChange={value => changeFeedFilter("mode", value === "all" ? "" : value)}
+      />
       <StudyRequestFilters
         search={search}
         campus={campus}
-        onSearchChange={changeSearch}
-        onCampusChange={changeCampus}
+        campuses={campuses}
+        sort={sort}
+        onSearchChange={value => changeFeedFilter("search", value)}
+        onCampusChange={value => changeFeedFilter("campus", value)}
+        onSortChange={value => changeFeedFilter("sort", value)}
       />
       {claimed && (
         <SuccessNotice
-          message="Request submitted. Check My Activity for your session."
+          message="Request submitted. Check My Claims for your session."
           onDismiss={dismissClaimed}
         />
       )}
@@ -64,7 +65,7 @@ export default function StudyRequestFeed({
         totalCount={requests.length}
         requests={pageRequests}
         onRetry={onRetry}
-        onClearFilters={() => { changeSearch(""); changeCampus(""); }}
+        onClearFilters={clearFeedFilters}
         onDetails={setSelected}
         onClaimed={(id) => {
           setClaimed(true);

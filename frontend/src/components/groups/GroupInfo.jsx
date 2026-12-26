@@ -1,6 +1,6 @@
-import { CalendarDays, MapPin, Users, Video } from "lucide-react";
+import { CalendarDays, Users, Video } from "lucide-react";
 import Button from "../ui/Button";
-import GroupTypeBadge from "./GroupTypeBadge";
+import { GroupCampusBadge, GroupTypeBadge } from "./GroupBadges";
 
 export default function GroupInfo({ group, children }) {
   const date = new Date(group.createdAt);
@@ -34,13 +34,8 @@ export default function GroupInfo({ group, children }) {
         </p>
       )}
       <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted sm:text-sm" aria-label="Group information">
-        <li><GroupTypeBadge type={group.type} subtle /></li>
-        {group.campus && (
-          <li className={metaItem}>
-            <MapPin size={15} className="shrink-0" aria-hidden="true" />
-            <bdi>{group.campus}</bdi>
-          </li>
-        )}
+        <li><GroupTypeBadge type={group.type} /></li>
+        {group.campus && <li className="min-w-0"><GroupCampusBadge campus={group.campus} /></li>}
         <li className={metaItem}>
           <Users size={15} className="shrink-0" aria-hidden="true" />
           <span><bdi>{memberCount}</bdi> {memberLabel}</span>
