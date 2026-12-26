@@ -27,7 +27,7 @@ export default function RequestStatusFilters({ statuses, status, onChange, label
             aria-label={label}
             value={status}
             onChange={event => onChange(event.target.value)}
-            className="min-h-10 max-w-full appearance-none rounded-xl border border-success-line bg-selected py-1.5 ps-9 pe-8 text-sm font-medium text-highlight focus-visible:outline-2 focus-visible:outline-highlight"
+            className="min-h-10 max-w-full appearance-none rounded-xl border border-success-line bg-selected py-1.5 ps-9 pe-8 text-sm font-medium text-highlight focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-highlight"
           >
             {statuses.map(value => <option key={value} value={value}>Status: {getLabel(value)}</option>)}
           </select>

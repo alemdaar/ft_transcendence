@@ -1,9 +1,9 @@
 import { useSearchParams } from "react-router-dom";
 
-const defaultCampuses = ["Rabat", "Khouribga", "Ben guerir"];
+const defaultCampuses = ["Rabat", "Khouribga", "Ben guerir", "Tétouan"];
 
 function normalizeCampus(value) {
-  return (value || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return (value || "").normalize("NFD").replace(/\p{M}/gu, "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 export default function useStudyRequestFilters(requests) {
@@ -12,16 +12,18 @@ export default function useStudyRequestFilters(requests) {
   const query = search.trim().toLowerCase();
   const sort = params.get("sort") === "oldest" ? "oldest" : "";
   const requestedCampus = params.get("campus") || "";
-  const campuses = [...new Set([
+  const campusNames = new Map();
+  for (const value of [
     ...defaultCampuses,
     ...requests.map(request => request.campus),
     requestedCampus,
-  ].filter(value => {
+  ]) {
     const name = normalizeCampus(value);
-    return name && name !== "med";
-  }))];
-  const campus = campuses.includes(requestedCampus) ? requestedCampus : "";
-  const normalizedCampus = normalizeCampus(campus);
+    if (name && name !== "med" && !campusNames.has(name)) campusNames.set(name, value.trim());
+  }
+  const campuses = [...campusNames.values()];
+  const normalizedCampus = normalizeCampus(requestedCampus);
+  const campus = campusNames.get(normalizedCampus) || "";
   const matchingRequests = requests.filter(request =>
     (!campus || normalizeCampus(request.campus) === normalizedCampus) &&
     `${request.topic || ""} ${request.description || ""}`.toLowerCase().includes(query),

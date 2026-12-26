@@ -9,7 +9,7 @@ export default function InputOTPSlot({ index }) {
     <div
       data-otp-slot=""
       data-active={isActive}
-      className={`relative flex h-[50px] w-8 items-center justify-center rounded-lg border border-line bg-bg text-2xl font-semibold text-fg sm:w-10 motion-safe:transition-[border-color,box-shadow] ${isActive ? 'z-10 border-primary ring-2 ring-primary ring-offset-2 ring-offset-surface' : ''}`}
+      className={`relative flex h-[50px] w-8 items-center justify-center rounded-lg border border-line bg-bg text-2xl font-semibold text-fg sm:w-10 ${isActive ? 'outline-2 -outline-offset-2 outline-highlight' : ''}`}
     >
       {char}
       {hasFakeCaret && !char && (

@@ -6,6 +6,8 @@ import showIcon from "../../assets/show.svg";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 
+const passwordToggleClass = "z-10 col-start-1 mb-2 me-3 self-end justify-self-end rounded-lg p-1 text-muted transition hover:bg-soft";
+
 export default function RegisterForm() {
   const [email, setemail] = useState("");
   const [password, setpassword] = useState("");
@@ -87,15 +89,10 @@ export default function RegisterForm() {
         />
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="register-password"
-          className="block text-sm font-medium text-fg "
-        >
-          Password
-        </label>
-        <div className="relative">
+      <div className="grid gap-y-4">
+        <div className="col-start-1 row-start-1">
           <Input
+            label="Password"
             id="register-password"
             name="password"
             type={showpassword ? "text" : "password"}
@@ -105,34 +102,12 @@ export default function RegisterForm() {
             autoComplete="new-password"
             minLength={8}
             required
-            className="w-full pr-12"
+            className="pe-12"
           />
-          <button
-            type="button"
-            aria-label={showpassword ? "Hide password" : "Show password"}
-            aria-controls="register-password"
-            aria-pressed={showpassword}
-            onClick={() => setshowpassword(!showpassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
-          >
-            <img
-              src={showpassword ? hideIcon : showIcon}
-              alt=""
-              className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
-            />
-          </button>
         </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="register-confirm-password"
-          className="block text-sm font-medium text-fg "
-        >
-          Confirm password
-        </label>
-        <div className="relative">
+        <div className="col-start-1 row-start-2">
           <Input
+            label="Confirm password"
             id="register-confirm-password"
             name="confirmpassword"
             type={showConfirmpassword ? "text" : "password"}
@@ -142,28 +117,42 @@ export default function RegisterForm() {
             autoComplete="new-password"
             minLength={8}
             required
-            className="w-full pr-12"
+            className="pe-12"
           />
-          <button
-            type="button"
-            aria-label={showConfirmpassword ? "Hide confirm password" : "Show confirm password"}
-            aria-controls="register-confirm-password"
-            aria-pressed={showConfirmpassword}
-            onClick={() => setshowConfirmpassword(!showConfirmpassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
-          >
-            <img
-              src={showConfirmpassword ? hideIcon : showIcon}
-              alt=""
-              className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
-            />
-          </button>
         </div>
-      </div>
 
-      <Button type="submit" disabled={loading} className="w-full">
-        {loading ? "Creating account..." : "Create account"}
-      </Button>
+        <Button type="submit" disabled={loading} className="col-start-1 row-start-3 w-full">
+          {loading ? "Creating account..." : "Create account"}
+        </Button>
+        <button
+          type="button"
+          aria-label={showpassword ? "Hide password" : "Show password"}
+          aria-controls="register-password"
+          aria-pressed={showpassword}
+          onClick={() => setshowpassword(!showpassword)}
+          className={`${passwordToggleClass} row-start-1`}
+        >
+          <img
+            src={showpassword ? hideIcon : showIcon}
+            alt=""
+            className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
+          />
+        </button>
+        <button
+          type="button"
+          aria-label={showConfirmpassword ? "Hide confirm password" : "Show confirm password"}
+          aria-controls="register-confirm-password"
+          aria-pressed={showConfirmpassword}
+          onClick={() => setshowConfirmpassword(!showConfirmpassword)}
+          className={`${passwordToggleClass} row-start-2`}
+        >
+          <img
+            src={showConfirmpassword ? hideIcon : showIcon}
+            alt=""
+            className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
+          />
+        </button>
+      </div>
     </form>
   );
 }

@@ -214,7 +214,12 @@
     @apply min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6;
   }
   .input {
-    @apply w-full rounded-xl border-0 bg-bg px-4 py-3 text-sm text-fg ring-1 ring-inset ring-line placeholder:text-muted focus:ring-2 focus:ring-brand-500 transition-all;
+    @apply w-full rounded-xl border-0 bg-bg px-4 py-3 text-sm text-fg ring-1 ring-inset ring-line placeholder:text-muted transition-colors;
+  }
+  .input:focus {
+    outline: 2px solid var(--highlight);
+    outline-offset: -2px;
+    box-shadow: none;
   }
   .radio-option {
     @apply flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-semibold peer-checked:border-current peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-highlight;
@@ -273,17 +278,13 @@
   background-color: var(--surface);
   border: 1px solid color-mix(in srgb, var(--muted) 28%, var(--surface));
   box-shadow: none;
-  outline: none;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+  transition: border-color 160ms ease;
 }
 .filter-input:hover {
   border-color: color-mix(in srgb, var(--highlight) 50%, var(--surface));
 }
 .filter-input:focus {
   border-color: var(--highlight);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--highlight) 16%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .filter-input {

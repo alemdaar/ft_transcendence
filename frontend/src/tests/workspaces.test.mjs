@@ -117,19 +117,32 @@ test('study request lists paginate after six cards and support bidirectional req
   } finally { await vite.close(); }
 });
 
-test('Live Feed omits Med from the campus filter and treats old Med links as all campuses', async () => {
+test('Live Feed always offers Tétouan and treats old Med links as all campuses', async () => {
   const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   try {
     const { default: Feed } = await vite.ssrLoadModule('/components/study-requests/StudyRequestFeed.jsx');
     const requests = [
       { id: 1, topic: 'Algebra questions', campus: 'Med', mode: 'online', status: 'open' },
       { id: 2, topic: 'Physics review', campus: 'Tétouan', mode: 'online', status: 'open' },
+      { id: 3, topic: 'Geometry review', campus: 'Tetouan', mode: 'online', status: 'open' },
     ];
-    const html = renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: ['/study-request?campus=%20MED%20'] }, createElement(Feed, { requests })));
+    function render(url, props) {
+      return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [url] }, createElement(Feed, props)));
+    }
+    const unavailable = render('/study-request', { requests: [], error: 'Failed to fetch' });
+    assert.match(unavailable, /<option value="Tétouan">Tétouan<\/option>/);
+
+    const html = render('/study-request?campus=%20MED%20', { requests });
     assert.doesNotMatch(html, /<option[^>]*>\s*med\s*<\/option>/i);
     assert.match(html, /<option value="" selected="">All campuses<\/option>/);
     assert.match(html, /<option[^>]*>Tétouan<\/option>/);
     assert.match(html, />Algebra questions<\/h3>/);
     assert.match(html, />Physics review<\/h3>/);
+
+    const selected = render('/study-request?campus=Tetouan', { requests });
+    assert.match(selected, /<option value="Tétouan" selected="">Tétouan<\/option>/);
+    assert.doesNotMatch(selected, /<option[^>]*>Tetouan<\/option>|>Algebra questions<\/h3>/);
+    assert.match(selected, />Physics review<\/h3>/);
+    assert.match(selected, />Geometry review<\/h3>/);
   } finally { await vite.close(); }
 });

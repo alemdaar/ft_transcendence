@@ -64,28 +64,32 @@ export default function LoginForm() {
         onChange={handleChange}
         className="w-full "
       />
-      <div className="space-y-1.5">
-        <label htmlFor="login-password" className="block text-sm font-medium text-fg">Password</label>
-        <div className="relative">
-        <Input
-          id="login-password"
-          name="password"
-          type={showPassword ? "text" : "password"}
-          autoComplete="current-password"
-          required
-          minLength={8}
-          placeholder="Password"
-          value={password}
-          onChange={handlePass}
-          className="w-full pr-12"
-        />
+      <div className="grid gap-y-4">
+        <div className="col-start-1 row-start-1">
+          <Input
+            label="Password"
+            id="login-password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            minLength={8}
+            placeholder="Password"
+            value={password}
+            onChange={handlePass}
+            className="pe-12"
+          />
+        </div>
+        <Button type="submit" disabled={loading} className="col-start-1 row-start-2 w-full">
+          {loading ? "Signing in..." : "Sign in"}
+        </Button>
         <button
           type="button"
           aria-label={showPassword ? "Hide password" : "Show password"}
           aria-controls="login-password"
           aria-pressed={showPassword}
           onClick={() => setShowPassword(value => !value)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
+          className="z-10 col-start-1 row-start-1 mb-2 me-3 self-end justify-self-end rounded-lg p-1 text-muted transition hover:bg-soft"
         >
           <img
             src={showPassword ? hideIcon : showIcon}
@@ -93,11 +97,7 @@ export default function LoginForm() {
             className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
           />
         </button>
-        </div>
       </div>
-      <Button type="submit" disabled={loading} className="w-full">
-        {loading ? "Signing in..." : "Sign in"}
-      </Button>
     </form>
   );
 }
