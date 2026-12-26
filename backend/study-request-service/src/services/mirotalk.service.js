@@ -38,6 +38,5 @@ export async function UserInfos(req, asker_id, helper_id, getRoomId) {
 		params.set('name', userInfo.username)
 		params.set('avatar', userInfo.avatarUrl);
 	}
-	console.log(userInfo.avatarUrl)
 	return `${process.env.MIROTALK_BASE_URL}/join?${params}`;
 }
