@@ -102,3 +102,60 @@ export async function get42UserByLogin(login: string): Promise<FortyTwoUser> {
     if (profile.login.toLowerCase() !== login.toLowerCase()) throw new HttpError(502, "42 profile does not match the requested login");
     return profile;
 }
+
+export async function download42Avatar(
+    link: string | null | undefined,
+    accessToken: string
+): Promise<Buffer | null> {
+    if (!link) return null;
+
+    try {
+        const url = new URL(link);
+
+        if (
+            url.origin !== "https://cdn.intra.42.fr" ||
+            url.username ||
+            url.password
+        ) return null;
+
+        const response = await fetch(url, {
+            headers: {
+                Authorization: `Bearer ${accessToken}`
+            },
+            redirect: "error",
+            signal: AbortSignal.timeout(10000)
+        });
+
+        if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            return null;
+        }
+
+        const reader = response.body.getReader();
+        const chunks: Buffer[] = [];
+        let size = 0;
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+
+                if (done) break;
+
+                size += value.byteLength;
+
+                if (size > 3 * 1024 * 1024) {
+                    await reader.cancel();
+                    return null;
+                }
+
+                chunks.push(Buffer.from(value));
+            }
+        } finally {
+            reader.releaseLock();
+        }
+
+        return size > 0 ? Buffer.concat(chunks) : null;
+    } catch {
+        return null;
+    }
+}

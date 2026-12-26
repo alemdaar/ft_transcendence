@@ -5,6 +5,7 @@ import { HttpError } from "../lib/http-error";
 import { sendVerificationEmail } from "./email.service";
 import type { PendingRegistration, User } from "../generated/prisma/client";
 import type { FortyTwoUser } from "./fortytwo.service";
+import { saveAvatar, removeLocalAvatar } from "./avatar.service";
 
 export const publicUserSelect = {
     id: true, email: true, username: true, intraId: true, avatarUrl: true,
@@ -159,8 +160,27 @@ export async function findOrCreate42User(profile: FortyTwoUser) {
     });
 }
 
-export async function updateProfile(user: User, data: { displayname?: string; location?: string | null; avatarUrl?: string | null }) {
-    return prisma.user.update({ where: { id: user.id, authVersion: user.authVersion }, data, select: publicUserSelect });
+export async function updateProfile(
+    user: User,
+    data: {
+        displayname?: string;
+        location?: string | null;
+        avatarUrl?: string | null;
+    }
+) {
+    return prisma.user.update({
+        where: {
+            id: user.id,
+            authVersion: user.authVersion
+        },
+        data: {
+            ...data,
+            ...(data.avatarUrl !== undefined
+                ? { avatarInitialized: true }
+                : {})
+        },
+        select: publicUserSelect
+    });
 }
 
 export async function changeUserPassword(user: User, passwordHash: string) {
@@ -172,4 +192,36 @@ export async function changeUserPassword(user: User, passwordHash: string) {
         if (updated.count !== 1) throw new HttpError(401, "Account changed. Please sign in again.");
         await tx.passwordReset.deleteMany({ where: { userId: user.id } });
     });
+}
+
+export async function initialize42Avatar(user: User, buffer: Buffer) {
+    let avatarUrl: string | undefined;
+
+    try {
+        avatarUrl = await saveAvatar(buffer, user.id);
+
+        const updated = await prisma.user.updateMany({
+            where: {
+                id: user.id,
+                authVersion: user.authVersion,
+                avatarInitialized: false,
+                avatarUrl: null
+            },
+            data: {
+                avatarUrl,
+                avatarInitialized: true
+            }
+        });
+
+        if (updated.count === 1) return;
+    } catch (error) {
+        console.error("42 avatar import failed:", error);
+    }
+
+    if (avatarUrl) {
+        await removeLocalAvatar(avatarUrl, user.id)
+            .catch(error => {
+                console.error("Avatar cleanup failed:", error);
+            });
+    }
 }

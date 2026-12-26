@@ -26,6 +26,7 @@ model User {
   intraId  Int    @unique
 
   avatarUrl String?
+  avatarInitialized Boolean @default(false)
   campus    String
 
   authVersion   Int            @default(0)

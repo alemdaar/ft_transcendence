@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import { generateAccessToken } from "../services/jwt.service";
 import { registerSchema, verifyEmailSchema, loginSchema, emailSchema } from "../schema/auth.schema";
 import { deliverRegistrationCode, findUserByEmail, findOrCreate42User, publicUser,
-    verifyRegistrationEmail, completeRegistration} from "../services/auth.service";
-import { fetch42, parse42Profile, read42Json } from "../services/fortytwo.service";
+    verifyRegistrationEmail, completeRegistration, initialize42Avatar} from "../services/auth.service";
+import { fetch42, parse42Profile, read42Json, download42Avatar} from "../services/fortytwo.service";
 import { HttpError } from "../lib/http-error";
 import { saveSession, signIn, destroySession } from "../lib/session";
 import { frontendUrl } from "../config/runtime";
@@ -85,7 +85,7 @@ export async function callback42(req: Request, res: Response) {
     if (typeof state !== "string" || !expectedState || state !== expectedState) {
         throw new HttpError(400, "Invalid OAuth state");
     }
-    const registration = req.session.oauthRegistration;
+    const registration = req.session.oauthRegistration; // This will be undefined if the user is logging in with 42 instead of registering
 
     delete req.session.oauthRegistration;
     delete req.session.oauthState;
@@ -110,6 +110,15 @@ export async function callback42(req: Request, res: Response) {
     const user = registration
         ? await completeRegistration(registration, profile)
         : await findOrCreate42User(profile);
+    if (!user.avatarInitialized && user.avatarUrl === null) {
+        const buffer = await download42Avatar(
+            profile.image?.link,
+            tokenData.access_token
+        );
+
+        if (buffer)
+            await initialize42Avatar(user, buffer);
+    }
     await signIn(req, user);
     return res.redirect(302, frontendUrl.href);
 }
