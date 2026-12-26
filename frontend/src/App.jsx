@@ -1,6 +1,6 @@
+import StudySession from "./pages/StudySession";
 import GroupDetails from "./pages/GroupDetails";
-import DemoBanner from "./components/ui/DemoBanner";
-import { useState } from "react";
+import useTheme from "./hooks/useTheme";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Moon, Sun } from "lucide-react";
 import Layout from "./components/layout/Layout.jsx";
@@ -10,9 +10,11 @@ import Register from "./pages/Register.jsx";
 import VerifyEmail from "./pages/VerifyEmail.jsx";
 import Groups from "./pages/Groups.jsx";
 import StudyRequests from "./pages/StudyRequests.jsx";
+import Profile from "./pages/Profile.jsx";
+import RequireAuth from "./components/auth/RequireAuth.jsx";
 
 export default function App() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useTheme();
   const themeButton = (
     <button
       type="button"
@@ -32,13 +34,16 @@ export default function App() {
   return (
     <div className={darkMode ? "dark" : ""}>
       <div className="min-h-screen bg-bg text-fg">
-        <DemoBanner />
         <BrowserRouter>
           <Routes>
             <Route element={<Layout themeButton={themeButton} />}>
-              <Route index element={<Home />} />
+              <Route element={<RequireAuth />}>
+                <Route index element={<Home />} />
+                <Route path="profile" element={<Profile />} />
+              </Route>
               <Route path="groups/:id" element={<GroupDetails />} />
               <Route path="groups" element={<Groups />} />
+              <Route path="sessions/:id" element={<StudySession />} />
               <Route path="study-request" element={<StudyRequests />} />
             </Route>
             <Route path="login" element={authPage(<Login />)} />

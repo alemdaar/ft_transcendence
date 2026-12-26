@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { getGroups } from "../services/groups";
+import { getAllGroups, getGroups } from "../services/groups";
 
-export default function useGroups({ scope, page, type, search, sort }) {
+export default function useGroups({ scope, page, type, search, sort, allPages = false, enabled = true }) {
   const [result, setResult] = useState({
     groups: [],
     pagination: null,
@@ -11,14 +11,15 @@ export default function useGroups({ scope, page, type, search, sort }) {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
+
     const controller = new AbortController();
     async function load() {
       setResult({ groups: [], pagination: null, loading: true, error: "" });
       try {
-        const data = await getGroups(
-          { scope, page, type, search, sort },
-          controller.signal,
-        );
+        const data = allPages
+          ? await getAllGroups(scope, controller.signal)
+          : await getGroups({ scope, page, type, search, sort }, controller.signal);
         if (!controller.signal.aborted) {
           setResult({
             groups: data.data,
@@ -43,7 +44,7 @@ export default function useGroups({ scope, page, type, search, sort }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [scope, page, type, search, sort, revision]);
+  }, [scope, page, type, search, sort, allPages, enabled, revision]);
 
   function reload() {
     setRevision((value) => value + 1);

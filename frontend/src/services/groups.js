@@ -1,31 +1,16 @@
-import { authorizedFetch } from './authorizedFetch';
-import { mockEnabled } from "../mocks/config";
-import { listGroups, createDemoGroup, groupAction } from "../mocks/groups";
-async function readResponse(response) {
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(
-      data?.error || data?.message || "Could not complete the group request.",
-    );
-  }
-  return data;
-}
+import { groupFetch, readGroupResponse as readResponse } from './groupFetch';
 
 export async function getGroups(
   { scope, page = 1, type = "", search = "", sort = "" },
   signal,
 ) {
-  if (mockEnabled) {
-    signal?.throwIfAborted();
-    return listGroups({ scope, page, type, search, sort });
-  }
   const query = new URLSearchParams({ scope, page: String(page) });
   if (scope === "discover") {
     if (type) query.set("type", type);
     if (search.trim()) query.set("search", search.trim());
     if (sort === "oldest") query.set("sort", sort);
   }
-  const response = await authorizedFetch("/groups?" + query, {
+  const response = await groupFetch("/groups?" + query, {
     method: "GET",
     credentials: "include",
     headers: { Accept: "application/json" },
@@ -38,13 +23,27 @@ export async function getGroups(
   return result;
 }
 
+export async function getAllGroups(scope, signal) {
+  const first = await getGroups({ scope }, signal);
+  const data = [...first.data];
+  for (let page = 2; page <= first.pagination.totalPages; page += 1) {
+    const next = await getGroups({ scope, page }, signal);
+    data.push(...next.data);
+  }
+  return { ...first, data };
+}
+
 export async function createGroup(group) {
-  if (mockEnabled) return createDemoGroup(group);
-  const response = await authorizedFetch("/groups", {
+  const name = group.name.trim();
+  const description = group.description?.trim();
+  if (name.length < 3) throw new Error("Enter a group name with at least 3 characters.");
+  if (description === "") throw new Error("Enter a description for the group.");
+
+  const response = await groupFetch("/groups", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(group),
+    body: JSON.stringify({ ...group, name, description }),
   });
   return readResponse(response);
 }
@@ -52,11 +51,7 @@ export async function createGroup(group) {
 async function groupRequest(id, method, suffix = "", signal) {
   if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0)
     throw new Error("Invalid group ID.");
-  if (mockEnabled) {
-    signal?.throwIfAborted();
-    return groupAction(id, method, suffix);
-  }
-  const response = await authorizedFetch("/groups/" + Number(id) + suffix, {
+  const response = await groupFetch("/groups/" + Number(id) + suffix, {
     method,
     credentials: "include",
     headers: { Accept: "application/json" },
@@ -75,23 +70,3 @@ export const joinGroup = (id) => groupRequest(id, "POST", "/join");
 export const requestGroupJoin = (id) =>
   groupRequest(id, "POST", "/join-request");
 export const deleteGroup = (id) => groupRequest(id, "DELETE");
-
-export async function getMemberGroup(id, signal) {
-  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0)
-    throw new Error("Invalid group ID.");
-  let page = 1;
-  while (true) {
-    signal?.throwIfAborted();
-    const result = await getGroups({ scope: "mine", page }, signal);
-    const membership = result.data.find(
-      (group) => String(group.id) === String(id),
-    );
-    if (membership) {
-      const details = await getGroup(id, signal);
-      return { ...membership, ...details };
-    }
-    if (!result.pagination.hasNextPage)
-      throw new Error("Only group members can view group details.");
-    page += 1;
-  }
-}

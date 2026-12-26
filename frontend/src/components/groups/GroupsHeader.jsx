@@ -1,25 +1,14 @@
-import { BookOpen, Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 import Button from "../ui/Button";
 
-export default function GroupsHeader({ onCreate, view, onChangeView }) {
+export default function GroupsHeader({ onCreate }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Study Groups</h2>
-        <p className="mt-2 text-sm text-muted">
-          Join open study communities or request to join a project team
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <Button variant="ghost" onClick={onChangeView}>
-          {view === 'discover' ? <Users size={18} /> : <BookOpen size={18} />}
-          {view === 'discover' ? 'My Groups' : 'Discover Groups'}
-        </Button>
-        <Button onClick={onCreate}>
-          <Plus size={18} />
-          Create
-        </Button>
-      </div>
+    <div className="flex items-center justify-between gap-3">
+      <h1 className="min-w-0 text-3xl font-bold tracking-tight sm:text-4xl">Study Groups</h1>
+      <Button onClick={onCreate} aria-label="Create Group" className="h-11 w-11 shrink-0 p-0 sm:w-auto sm:px-5">
+        <Plus size={18} aria-hidden="true" />
+        <span className="hidden sm:inline">Create Group</span>
+      </Button>
     </div>
   );
 }

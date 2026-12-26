@@ -1,26 +1,22 @@
-import { useEffect } from "react";
-import { X } from "lucide-react";
+import { useEffect, useEffectEvent } from "react";
 
-export default function SuccessNotice({ message, onDismiss }) {
+export default function SuccessNotice({ message, onDismiss, variant = "success" }) {
+  const dismissAutomatically = useEffectEvent(() => onDismiss());
+  const colors = variant === "warning"
+    ? "border-[color:var(--warning)]/25 bg-[var(--warning-soft)] text-[color:var(--warning)]"
+    : "border-success-line bg-selected text-success";
+
   useEffect(() => {
-    const timer = setTimeout(onDismiss, 4500);
+    const timer = setTimeout(() => dismissAutomatically(), 5000);
     return () => clearTimeout(timer);
-  }, [message, onDismiss]);
+  }, [message]);
 
   return (
     <div
       role="status"
-      className="flex items-start justify-between gap-3 rounded-xl border border-success-line bg-selected p-3 text-sm text-success"
+      className={`rounded-xl border p-3 text-sm ${colors}`}
     >
-      <span>{message}</span>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss notification"
-        className="rounded p-1"
-      >
-        <X size={16} />
-      </button>
+      {message}
     </div>
   );
 }

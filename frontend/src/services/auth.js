@@ -1,37 +1,24 @@
-import { clearAccessToken, getAccessToken } from './accessToken';
-import { mockEnabled } from "../mocks/config";
-import { mockUser } from "../mocks/data";
-async function authRequest(path, { body, signal } = {}) {
-  if (mockEnabled) {
-    signal?.throwIfAborted();
-    if (path === "me")
-      return {
-        user: sessionStorage.getItem("studypeer-demo-signed-out")
-          ? null
-          : mockUser,
-      };
-    if (path === "login") {
-      sessionStorage.removeItem("studypeer-demo-signed-out");
-      return { user: mockUser };
-    }
-    if (path === "logout") {
-      sessionStorage.setItem("studypeer-demo-signed-out", "true");
-      return { message: "Signed out of demo." };
-    }
-    throw new Error(
-      "Registration and email verification are unavailable in demo mode.",
-    );
-  }
+import { clearAccessToken } from "./accessToken";
+
+async function authRequest(
+  path,
+  { body, signal, method = body === undefined ? "GET" : "POST" } = {},
+) {
+  const multipart = body instanceof FormData;
   let response;
   try {
     response = await fetch("/auth/" + path, {
-      method: body === undefined ? "GET" : "POST",
+      method,
       credentials: "include",
       headers: {
         Accept: "application/json",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(body === undefined || multipart
+          ? {}
+          : { "Content-Type": "application/json" }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : { body: multipart ? body : JSON.stringify(body) }),
       signal,
     });
   } catch (error) {
@@ -59,23 +46,24 @@ async function authRequest(path, { body, signal } = {}) {
 
 export async function getCurrentUser(signal) {
   try {
-    const user = (await authRequest('me', { signal })).user;
-    if (user && !mockEnabled) await getAccessToken();
-    if (!user) clearAccessToken();
+    const { user } = await authRequest("me", { signal });
+    if (!user?.id)
+      throw new Error("The server returned an invalid user profile.");
     return user;
   } catch (error) {
-    if (error.status === 401) { clearAccessToken(); return null; }
+    if (error.status === 401) {
+      clearAccessToken();
+      return null;
+    }
     throw error;
   }
 }
 export async function login(email, password) {
   clearAccessToken();
-  const data = await authRequest('login', { body: { email, password } });
-  if (!mockEnabled) await getAccessToken();
-  return data;
+  return authRequest("login", { body: { email, password } });
 }
 export async function logout() {
-  const data = await authRequest('logout', { body: {} });
+  const data = await authRequest("logout", { body: {} });
   clearAccessToken();
   return data;
 }
@@ -84,3 +72,12 @@ export const verifyEmail = (email, code) =>
   authRequest("verify-email", { body: { email, code } });
 export const resendCode = (email) =>
   authRequest("resend-code", { body: { email } });
+
+export const updateProfile = (fields) =>
+  authRequest("me", { method: "PATCH", body: fields });
+
+export function uploadAvatar(file) {
+  const body = new FormData();
+  body.append("avatar", file);
+  return authRequest("me/avatar", { body });
+}

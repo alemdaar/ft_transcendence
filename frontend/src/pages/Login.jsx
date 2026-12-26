@@ -1,9 +1,12 @@
 import Intra42Button from '../components/auth/Intra42Button';
 import LoginForm from "../components/auth/LoginForm.jsx";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import hat from "../assets/hat.svg";
 
 export default function Login() {
+  const [params] = useSearchParams();
+  const accountExists = params.get("authError") === "account-exists";
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-16 transition-colors duration-300 ">
       <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-8 shadow-lg shadow-zinc-900/5 transition-colors duration-300   ">
@@ -25,8 +28,16 @@ export default function Login() {
           </p>
         </div>
 
+        {accountExists && (
+          <p role="alert" className="mb-5 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger">
+            Account already exists. Sign in with your existing email and password or continue with 42.
+          </p>
+        )}
+
+        <div className="mb-5">
+          <Intra42Button dividerPosition="after" />
+        </div>
         <LoginForm />
-        <Intra42Button />
 
         <p className="mt-6 text-center text-sm text-muted ">
           Don't have an account?{" "}

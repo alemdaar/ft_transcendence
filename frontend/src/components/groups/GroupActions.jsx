@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import Button from "../ui/Button";
 import { joinGroup, requestGroupJoin } from "../../services/groups";
 
-export default function GroupActions({ group, scope, onChanged }) {
+export default function GroupActions({ group, onChanged }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
@@ -32,31 +32,15 @@ export default function GroupActions({ group, scope, onChanged }) {
   }
 
   return (
-    <div className="mt-5 space-y-3">
+    <div className="flex flex-col items-start gap-2 sm:items-end">
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {scope === "discover" && ["general", "team"].includes(group.type) && (
-          <Button disabled={loading} aria-busy={loading} onClick={handleJoin}>
-            {loading
-              ? "Submitting…"
-              : group.type === "team"
-                ? "Request to Join"
-                : "Join Now"}
-          </Button>
-        )}
-        {scope === "pending" && (
-          <span className="badge bg-selected text-highlight">
-            Awaiting approval
-          </span>
-        )}
-        {scope === "mine" && (
-          <span className="badge bg-selected text-highlight">Member</span>
-        )}
-      </div>
+      <Button className="px-3 py-2" disabled={loading} aria-busy={loading} onClick={handleJoin}>
+        {loading ? "Submitting…" : group.type === "team" ? "Request to Join" : "Join Now"}
+      </Button>
     </div>
   );
 }

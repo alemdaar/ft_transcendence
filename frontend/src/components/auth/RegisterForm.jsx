@@ -1,3 +1,4 @@
+import { submitRegistration } from "../../services/registration";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import hideIcon from "../../assets/hide.svg";
@@ -5,12 +6,13 @@ import showIcon from "../../assets/show.svg";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 
+const passwordToggleClass = "z-10 col-start-1 mb-2 me-3 self-end justify-self-end rounded-lg p-1 text-muted transition hover:bg-soft";
+
 export default function RegisterForm() {
   const [email, setemail] = useState("");
   const [password, setpassword] = useState("");
   const [confirmpassword, setconfirmpassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setsuccess] = useState(false);
   const [loading, setloading] = useState(false);
   const navigate = useNavigate();
   const [showpassword, setshowpassword] = useState(false);
@@ -23,8 +25,8 @@ export default function RegisterForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError("");
-    setsuccess(false);
     if (!email.includes("@")) {
       setError("Please enter a valid email address.");
       return;
@@ -35,6 +37,10 @@ export default function RegisterForm() {
       return;
     }
 
+    if (password !== confirmpassword) {
+      setError("Passwords do not match.");
+      return;
+    }
     const data = {
       email,
       password,
@@ -42,44 +48,23 @@ export default function RegisterForm() {
     };
     setloading(true);
     try {
-      const response = await fetch("/auth/register", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(data),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        setError(
-          result.message ||
-            result.error ||
-            "Registeration failed. Please try again",
-        );
-      else {
-        setsuccess(true);
-        navigate("/verify-email", { state: { email } });
-      }
+      const verification = await submitRegistration(data);
+      navigate("/verify-email", { state: verification });
     } catch (error) {
-      setError("Cannot connect to the server.");
+      setError(error.message || "Registration failed. Please try again.");
     } finally {
       setloading(false);
     }
   };
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4" aria-describedby={error ? 'register-error' : undefined}>
       {error && (
         <p
+          id="register-error"
           role="alert"
           className="rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger   "
         >
           {error}
-        </p>
-      )}
-
-      {success && (
-        <p className="rounded-xl border border-success-line bg-selected p-3 text-sm text-success   ">
-          Account created successfully!
         </p>
       )}
 
@@ -93,83 +78,81 @@ export default function RegisterForm() {
 
         <Input
           id="register-email"
+          name="email"
           type="email"
           placeholder="Enter your email address"
           value={email}
           onChange={handleEmail}
-          autoComplete="email"
+          autoComplete="username"
           required
           className="w-full"
         />
       </div>
 
-      <div className="space-y-1.5">
-        <label
-          htmlFor="register-password"
-          className="block text-sm font-medium text-fg "
-        >
-          Password
-        </label>
-        <div className="relative">
+      <div className="grid gap-y-4">
+        <div className="col-start-1 row-start-1">
           <Input
+            label="Password"
             id="register-password"
+            name="password"
             type={showpassword ? "text" : "password"}
             placeholder="At least 8 characters"
             value={password}
             onChange={handlePassword}
             autoComplete="new-password"
+            minLength={8}
             required
-            className="w-full"
+            className="pe-12"
           />
-          <button
-            type="button"
-            onClick={() => setshowpassword(!showpassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
-          >
-            <img
-              src={showpassword ? hideIcon : showIcon}
-              alt=""
-              className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
-            />
-          </button>
         </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label
-          htmlFor="register-confirm-password"
-          className="block text-sm font-medium text-fg "
-        >
-          Confirm password
-        </label>
-        <div className="relative">
+        <div className="col-start-1 row-start-2">
           <Input
+            label="Confirm password"
             id="register-confirm-password"
+            name="confirmpassword"
             type={showConfirmpassword ? "text" : "password"}
             placeholder="Re-enter your password"
             value={confirmpassword}
             onChange={handleConfirmPassword}
             autoComplete="new-password"
+            minLength={8}
             required
-            className="w-full"
+            className="pe-12"
           />
-          <button
-            type="button"
-            onClick={() => setshowConfirmpassword(!showConfirmpassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted transition hover:bg-soft "
-          >
-            <img
-              src={showConfirmpassword ? hideIcon : showIcon}
-              alt=""
-              className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
-            />
-          </button>
         </div>
-      </div>
 
-      <Button type="submit" disabled={loading} className="w-full">
-        {loading ? "Creating account..." : "Create account"}
-      </Button>
+        <Button type="submit" disabled={loading} className="col-start-1 row-start-3 w-full">
+          {loading ? "Creating account..." : "Create account"}
+        </Button>
+        <button
+          type="button"
+          aria-label={showpassword ? "Hide password" : "Show password"}
+          aria-controls="register-password"
+          aria-pressed={showpassword}
+          onClick={() => setshowpassword(!showpassword)}
+          className={`${passwordToggleClass} row-start-1`}
+        >
+          <img
+            src={showpassword ? hideIcon : showIcon}
+            alt=""
+            className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
+          />
+        </button>
+        <button
+          type="button"
+          aria-label={showConfirmpassword ? "Hide confirm password" : "Show confirm password"}
+          aria-controls="register-confirm-password"
+          aria-pressed={showConfirmpassword}
+          onClick={() => setshowConfirmpassword(!showConfirmpassword)}
+          className={`${passwordToggleClass} row-start-2`}
+        >
+          <img
+            src={showConfirmpassword ? hideIcon : showIcon}
+            alt=""
+            className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
+          />
+        </button>
+      </div>
     </form>
   );
 }

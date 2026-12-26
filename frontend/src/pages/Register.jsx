@@ -1,4 +1,4 @@
-import Intra42Button from '../components/auth/Intra42Button';
+import Intra42Button from "../components/auth/Intra42Button";
 import RegisterForm from "../components/auth/RegisterForm.jsx";
 import { Link } from "react-router-dom";
 import hat from "../assets/hat.svg";
@@ -21,12 +21,14 @@ export default function Register() {
           </h1>
 
           <p className="mt-2 text-sm text-muted ">
-            Start your learning journey with us.
+            Verify your email, then connect your 42 account.
           </p>
         </div>
 
+        <div className="mb-5">
+          <Intra42Button dividerPosition="after" />
+        </div>
         <RegisterForm />
-        <Intra42Button />
 
         <p className="mt-6 text-center text-sm text-muted ">
           Already have an account?{" "}
