@@ -428,7 +428,6 @@ export const joinRoom = async (req, res) => {
 
 		const meetingUrl = await UserInfos(req, asker_id, helper_id, getRoomId)
 
-		console.log(meetingUrl)
 		return res.status(200).json({succes: meetingUrl})
 	} catch (error) {
 		console.log(error)

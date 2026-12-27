@@ -27,7 +27,7 @@ export async function UserInfos(req, asker_id, helper_id, getRoomId) {
 
 	const fetchData = await fetchedData(req, asker_id, helper_id)
 	const {profiles} = fetchData
-	console.log(profiles)
+
 	const userInfo = req.user.sub === asker_id ? profiles.asker : profiles.helper;
 
 	const params = new URLSearchParams({
