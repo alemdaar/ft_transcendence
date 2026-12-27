@@ -27,14 +27,14 @@ npm install
 **2. Create a `.env` file** in this folder. Do not commit it. Add `.env` and `pgdata` to `.gitignore`.
 
 ```dotenv
-POSTGUSER=studyuser
-POSTGPWD=secret
-POSTGRESDB=studydb
+POSTGRES_USER="admin"
+POSTGRES_PASSWORD="mysecretpassword"
+POSTGRES_DB="study_hub"
 HOST_DATA_PATH=./pgdata
-
-DATABASE_URL=postgresql://studyuser:secret@localhost:2450/studydb
+DB_PORT=2450
+DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${DB_PORT}/studydb?schema=public
 JWT_SECRET=choose-a-long-random-dev-secret-32-chars-min
-PORT=3000
+PORT=3005
 ```
 
 | Variable | What it is |
