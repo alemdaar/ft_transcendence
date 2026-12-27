@@ -1,6 +1,8 @@
 import  {prisma}  from "../instanceDb.js"
 import { fetchedData } from "./FetchB1.js";
-import { IfindPost } from "./FindPost.js";
+import { IfindPost, IfindSession } from "./FindPost.js";
+import { getTotalXP, calculateStats, getUserBadges, getLeaderBoard, fetchUsers } from "../services/gamification.service.js";
+import { promise, success } from "zod";
 
 export const testServer = async (req, res) => {
     console.log('Hi from study server')
@@ -19,7 +21,7 @@ const {sub} = req.user
     });
 
     if (!allPost.length)
-      return res.status(200).json({succes: "No Posts Created Yet"});
+      return res.status(200).json({succes: []});
     return res.status(200).json({succes: allPost});
   } catch (err) {
       console.log(err)
@@ -46,10 +48,17 @@ export const mine = async (req, res) => {
     const minePosts = await prisma.studentRequest.findMany({
       where: {
         asker_id: sub
+      },
+      include: {
+        session: {
+          select: {
+            id: true
+        }
       }
+    }
     })
     if (!minePosts.length)
-        return res.status(200).json({error: 'No requests Posted From You!'})
+        return res.status(200).json({succes: []})
     return res.status(200).json({succes: minePosts})
   } catch (error) {
     return res.status(500).json({error: "An error occurred while retrieving data"})
@@ -61,13 +70,20 @@ export const Iclaimed = async (req, res) => {
   try {
     const claimed = await prisma.studentRequest.findMany({
       where: {
-        helper_id: sub,
+        session: {
+          is: {helper_id: sub}
+        },
         status: {
           in: ['claimed', 'pending']} // maybe change this later
+      },
+      include: {
+        session: {
+          select: {id: true}
+        }
       }
     })
     if (!claimed.length)
-        return res.status(200).json({succes: 'No Post are Claimed From You!'})
+        return res.status(200).json({succes: []})
     return res.status(200).json({succes: claimed})
   } catch (error) {
     console.log(error)
@@ -78,23 +94,31 @@ export const Iclaimed = async (req, res) => {
 export const GetSessionId = async (req, res) => {
   const {id} = req.params, {sub} = req.user
   try {
-    const studyInfo = await prisma.studentRequest.findUnique({
-      where: {
-        id: id,
-        // asker_id: sub, // both should acces to the data !!?
-      },
+    const studyInfo = await prisma.studySession.findUnique({
+      where: {id: id},
       include: {
+        request: true,
         meetup: true
       }
     })
-    if (!studyInfo || (!studyInfo.meetup && studyInfo.mode === 'insite'))
-      return res.status(404).json({error: "Post not found"})
-    if (studyInfo.status !== 'pending' && studyInfo.status !== 'claimed')
-			return res.status(409).json({error: 'This post is not eligible for this operation'})
-    if (studyInfo.asker_id !== sub && studyInfo.helper_id !== sub)
-			return res.status(403).json({error: 'You are not authorized to perform this action'})
-    const {asker_id, helper_id} = studyInfo
-	  const fetchedDt = await fetchedData(req, asker_id, helper_id)
+
+    if (!studyInfo)
+        return res.status(404).json({error: "Session not found"})
+
+    const {request, helper_id, meetup} = studyInfo
+    const {asker_id, status, mode} = request
+
+        if (asker_id !== sub && helper_id !== sub)
+          return res.status(403).json({error: 'You are not authorized to perform this action'})
+
+        if (!['pending', 'claimed'].includes(status))
+            return res.status(409).json({error: 'This post is not eligible for this operation'})
+
+        if (!meetup && mode === 'insite')
+            return res.status(404).json({error: "Meetup not found"})
+
+
+    const fetchedDt = await fetchedData(req, asker_id, helper_id)
 
     return res.status(200).json({succes: studyInfo, ...fetchedDt})
   } catch (err) {
@@ -107,21 +131,91 @@ export const getAllMsg = async (req, res) => {
   // CHECK THIS LATER: GET ALL MSG WILL GIVE OTHER MSG RELATED TO POST ID
   const {id} = req.params, {sub} = req.user
   try {
-    const msgPost = await IfindPost(id)
-    if (!msgPost)
-      return res.status(404).json({error: "Post not found"})
-    if (msgPost.asker_id !== sub && msgPost.helper_id !== sub)
+  const session = await IfindSession(id)
+
+    if (!session)
+        return res.status(404).json({error: 'Session not found'})
+
+    const {request, helper_id} = session
+    const {asker_id, status, mode} = request
+
+    if (asker_id !== sub && helper_id !== sub)
         return res.status(403).json({error: 'You are not authorized to perform this action'})
-    if (msgPost.status !== 'claimed' || msgPost.mode !== 'online')
-			return res.status(409).json({error: 'This post is not eligible for this operation'})
+    if (status !== 'claimed' || mode !== 'online')
+        return res.status(409).json({error: 'This post is not eligible for this operation'})
 
     const getMsgs = await prisma.sessionMessage.findMany({
       where: {
-        request_id: id
-      }
+        session_id: id
+      },
+      orderBy: {id: 'asc'}
   })
 
   return res.status(200).json({succes: getMsgs})
+  } catch (error) {
+    console.log(error)
+    return res.status(500).json({error: "An error occurred while retrieving data"})
+  }
+}
+
+
+export const GamifInfo = async (req, res) => {
+  const {id} = req.params
+  try {
+  
+    // const userExist = await fetchUsers(req, [id])
+    // if (!userExist.length)
+    //   return res.status(404).json({error: "User not found"})
+  
+    const [totalXp, userBadges] = await Promise.all([getTotalXP(id), getUserBadges(id)])
+    
+    const stateLvlXp = calculateStats(totalXp.totalXp)
+
+    return res.status(200).json({ succes: {totalXp, stateLvlXp, userBadges}})
+  } catch (error) {
+      return res.status(500).json({error: "An error occurred while retrieving data"})
+  }
+}
+
+export const leaderboard = async (req, res) => {
+
+  try {
+    const topHelper = await getLeaderBoard(req)
+// no users are currently helping
+    if (!topHelper.length)
+      return res.status(200).json({ succes: []})
+
+// i bring only the ids from the helpers
+    const userIds = topHelper.map(users => users.user_id)
+
+    const fetchedData = await fetchUsers(req, userIds)
+
+    const corresUsers = topHelper.map((sortedHelper, index) => {
+
+      // const currHelper = fetchedData.find(user => sortedHelper.user_id === user.id)
+
+      // if array is empty the currhelper will be undefined
+      const currHelper = fetchedData[index]
+
+      // if (!currHelper)
+      //   return null;
+
+      const stats = calculateStats(sortedHelper._sum.amount)
+  
+      return {
+        rank: index + 1,
+        id: sortedHelper.user_id,
+        username: currHelper?.username ?? "Unknown user",
+        avatarUrl: currHelper?.avatarUrl ?? null,
+        totalXp: sortedHelper._sum.amount,
+        totalSessions: sortedHelper._count,
+        level: stats.currLvl.level
+      }
+    })
+// filter users that are not null 
+    // const RightUsers = corresUsers.filter(users => users !== null)
+
+    return res.status(200).json({success: corresUsers})
   } catch (error) {
     console.log(error)
     return res.status(500).json({error: "An error occurred while retrieving data"})

@@ -7,10 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:study-request": "node --test tests/study-request.test.mjs tests/session-render.test.mjs tests/session-proxy.test.mjs tests/session-actions.test.mjs",
+    "test:registration": "node --test tests/registration.test.mjs",
+    "test:groups": "node --test tests/group-people.test.mjs tests/group-proxy.test.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "input-otp": "^1.5.0",
     "lucide-react": "^1.52.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

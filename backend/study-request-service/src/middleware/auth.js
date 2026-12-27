@@ -29,7 +29,9 @@ export const authUser = (req, res, next) => {
     const token = match[1];
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, {
+        algorithms: ["HS256"], issuer: "user-service", audience: "ft-transcendence-services"
+    });
 
         req.user = decoded;
         req.user.sub = Number(decoded.sub);
