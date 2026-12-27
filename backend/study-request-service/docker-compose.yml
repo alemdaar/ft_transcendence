@@ -12,4 +12,10 @@ services:
     volumes:
       - ${HOST_DATA_PATH}:/var/lib/postgresql/data
 
-
+# volumes:
+#   postgres_data:
+#     driver: local
+#     driver_opts:
+#       type: none
+#       o: bind
+#       device: /home/ychedmi/Desktop/testdb
