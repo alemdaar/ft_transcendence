@@ -27,7 +27,7 @@ export async function UserInfos(req, asker_id, helper_id, getRoomId) {
 
 	const fetchData = await fetchedData(req, asker_id, helper_id)
 	const {profiles} = fetchData
-
+	console.log(profiles)
 	const userInfo = req.user.sub === asker_id ? profiles.asker : profiles.helper;
 
 	const params = new URLSearchParams({
@@ -36,7 +36,7 @@ export async function UserInfos(req, asker_id, helper_id, getRoomId) {
 
 	if (userInfo.id){
 		params.set('name', userInfo.username)
-		params.set('avatar', userInfo.avatarUrl);
+		params.set('avatar', `${process.env.AVATAR_BASE_URL}${userInfo.avatarUrl}`);
 	}
 	return `${process.env.MIROTALK_BASE_URL}/join?${params}`;
 }
