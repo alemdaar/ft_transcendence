@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import { generateAccessToken } from "../services/jwt.service";
 import { registerSchema, verifyEmailSchema, loginSchema, emailSchema } from "../schema/auth.schema";
 import { deliverRegistrationCode, findUserByEmail, findOrCreate42User, publicUser,
-    verifyRegistrationEmail, completeRegistration, initialize42Avatar} from "../services/auth.service";
-import { fetch42, parse42Profile, read42Json, download42Avatar} from "../services/fortytwo.service";
+    verifyRegistrationEmail, completeRegistration, initialize42Avatar, refresh42Profile } from "../services/auth.service";
+import { fetch42, parse42Profile, read42Json, download42Avatar, get42UserById } from "../services/fortytwo.service";
 import { HttpError } from "../lib/http-error";
 import { saveSession, signIn, destroySession } from "../lib/session";
 import { frontendUrl } from "../config/runtime";
@@ -107,9 +107,12 @@ export async function callback42(req: Request, res: Response) {
     if (!profileResponse.ok) throw new HttpError(502, "Failed to retrieve 42 profile");
     const profile = parse42Profile(await read42Json(profileResponse));
     if (!profile.email.toLowerCase().endsWith("@student.1337.ma")) throw new HttpError(403, "Only 1337 student accounts are allowed");
-    const user = registration
+    let user = registration
         ? await completeRegistration(registration, profile)
         : await findOrCreate42User(profile);
+    
+    if (!registration)
+        user = await refresh42Profile(user, profile);
     if (!user.avatarInitialized && user.avatarUrl === null) {
         const buffer = await download42Avatar(
             profile.image?.link,
@@ -125,13 +128,31 @@ export async function callback42(req: Request, res: Response) {
 
 export async function login(req: Request, res: Response) {
     const result = loginSchema.safeParse(req.body);
-    if (!result.success) return res.status(400).json({ error: "Invalid login data" });
-    const user = await findUserByEmail(result.data.email);
-    if (!user?.passwordHash || !await argon2.verify(user.passwordHash, result.data.password)) {
+
+    if (!result.success)
+        return res.status(400).json({ error: "Invalid login data" });
+
+    let user = await findUserByEmail(result.data.email);
+
+    if (!user?.passwordHash ||
+        !await argon2.verify(user.passwordHash, result.data.password)) {
         throw new HttpError(401, "Invalid email or password");
     }
+
+    const profile = await get42UserById(user.intraId).catch(error => {
+        console.error("42 profile refresh failed:", error);
+        return null;
+    });
+
+    if (profile)
+        user = await refresh42Profile(user, profile);
+
     await signIn(req, user);
-    return res.status(200).json({ message: "Login successful", user: publicUser(user) });
+
+    return res.status(200).json({
+        message: "Login successful",
+        user: publicUser(user)
+    });
 }
 
 export function me(_req: Request, res: Response) {

@@ -73,9 +73,20 @@ test("PostgreSQL authentication integration", async t => {
     let lookupHook;
     let oauthProfile = profile("oauthstudent");
     const real42 = require("../src/services/fortytwo.service.ts");
+    let fail42Lookup = false;
     stub("../src/services/fortytwo.service.ts", {
         ...real42,
-        get42UserByLogin: async login => { if (lookupHook) await lookupHook(login); return profile(login); },
+    get42UserById: async id => {
+        if (fail42Lookup)
+            throw new Error("42 API unavailable");
+
+        for (const [login, profileId] of profileIds) {
+            if (profileId === id)
+                return profile(login);
+        }
+
+        throw new Error("42 user not found");
+    },
         fetch42: async path => new Response(JSON.stringify(path === "/oauth/token" ? { access_token: "test-provider-token" } : oauthProfile), { status: 200, headers: { "Content-Type": "application/json" } })
     });
     const avatarTestDir = await mkdtemp(
@@ -886,11 +897,96 @@ test("PostgreSQL authentication integration", async t => {
         assert.equal((await request("/auth/token", { method: "POST", headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", body: { displayname: "Changed" }, headers: bearer(token) })).status, 401);
         assert.equal((await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { points: 100 } })).status, 400);
-        const updated = await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { displayname: "New Name", location: null } });
+        const updated = await request("/auth/me", { method: "PATCH", cookie: login.cookie, body: { displayname: "New Name" } });
         assert.equal(updated.status, 200);
         assert.equal(updated.data.user.displayname, "New Name");
+                assert.equal((await request("/auth/me", {
+            method: "PATCH",
+            cookie: login.cookie,
+            body: { location: "c1r2p3" }
+        })).status, 400);
         assert.equal((await request("/auth/logout", { method: "POST", cookie: login.cookie })).status, 200);
         assert.equal((await request("/auth/me", { cookie: login.cookie })).status, 401);
+    });
+
+    await t.test("login refreshes official 42 profile data", async () => {
+        const user = await create("refreshstudent");
+
+        await prisma.user.update({
+            where: { id: user.id },
+            data: {
+                username: "oldusername",
+                campus: "Old Campus",
+                location: "oldlocation",
+                displayname: "My Custom Name"
+            }
+        });
+
+        const cookie = await loginAs("refreshstudent");
+        const result = await request("/auth/me", { cookie });
+
+        assert.equal(result.status, 200);
+        assert.equal(result.data.user.username, "refreshstudent");
+        assert.equal(result.data.user.campus, "1337");
+        assert.equal(result.data.user.location, null);
+        assert.equal(result.data.user.displayname, "My Custom Name");
+    });
+
+    await t.test("OAuth login refreshes official 42 profile data", async () => {
+        const user = await create("oauthrefreshstudent");
+        const previousProfile = oauthProfile;
+        
+        oauthProfile = {
+            ...profile("oauthrefreshstudent"),
+            login: "new42username",
+            campus: [{ id: 2, name: "Benguerir" }],
+            location: "c1r2p3",
+            displayname: "New 42 Name"
+        };
+    
+        try {
+            const start = await request("/auth/42");
+            const state = new URL(start.headers.get("location"))
+                .searchParams.get("state");
+        
+            const callback = await request(
+                `/auth/42/callback?code=test&state=${state}`,
+                { cookie: start.cookie }
+            );
+        
+            assert.equal(callback.status, 302);
+        
+            const result = await request("/auth/me", {
+                cookie: callback.cookie
+            });
+        
+            assert.equal(result.status, 200);
+            assert.equal(result.data.user.id, user.id);
+            assert.equal(result.data.user.username, "new42username");
+            assert.equal(result.data.user.campus, "Benguerir");
+            assert.equal(result.data.user.location, "c1r2p3");
+            assert.equal(result.data.user.displayname, user.displayname);
+        } finally {
+            oauthProfile = previousProfile;
+        }
+    });
+
+    await t.test("password login works when 42 API is unavailable", async () => {
+        const user = await create("fallbackstudent");
+        
+        fail42Lookup = true;
+        
+        try {
+            const cookie = await loginAs("fallbackstudent");
+            const result = await request("/auth/me", { cookie });
+        
+            assert.equal(result.status, 200);
+            assert.equal(result.data.user.username, user.username);
+            assert.equal(result.data.user.campus, user.campus);
+            assert.equal(result.data.user.location, user.location);
+        } finally {
+            fail42Lookup = false;
+        }
     });
 
     await t.test("password changes revoke every old session and access token", async () => {

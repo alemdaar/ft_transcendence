@@ -32,9 +32,10 @@ export const loginSchema = z.object({
 
 export const profileSchema = z.strictObject({
     displayname: z.string().trim().min(1).max(80).optional(),
-    location: z.string().trim().max(80).nullable().optional(),
     avatarUrl: z.null().optional()
-}).refine(data => Object.keys(data).length > 0, { message: "Provide at least one profile field" });
+}).refine(data => Object.keys(data).length > 0, {
+    message: "Provide at least one profile field"
+});
 
 export const changePasswordSchema = z.object({
     currentPassword: z.string().min(1).max(128),

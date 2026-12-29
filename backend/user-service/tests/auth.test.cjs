@@ -26,7 +26,18 @@ test("profile edits cannot overwrite identity, password or points", () => {
         assert.equal(profileSchema.safeParse(data).success, false);
     }
     assert.equal(profileSchema.safeParse({ avatarUrl: "javascript:alert(1)" }).success, false);
-    assert.equal(profileSchema.safeParse({ displayname: " Student ", location: null }).success, true);
+    assert.equal(profileSchema.safeParse({
+        displayname: " Student "
+    }).success, true);
+    
+    assert.equal(profileSchema.safeParse({
+        location: null
+    }).success, false);
+    
+    assert.equal(profileSchema.safeParse({
+        displayname: "Student",
+        location: "c1r3p5"
+    }).success, false);
 });
 
 test("reset tokens must be 256-bit hex strings", () => {

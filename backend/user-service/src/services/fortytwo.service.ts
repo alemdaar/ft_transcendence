@@ -89,17 +89,30 @@ async function get42AppToken(): Promise<string> {
     }
 }
 
-export async function get42UserByLogin(login: string): Promise<FortyTwoUser> {
+export async function get42UserById(id: number): Promise<FortyTwoUser> {
     let token = await get42AppToken();
-    let response = await fetch42(`/v2/users/${encodeURIComponent(login)}`, { headers: { Authorization: `Bearer ${token}` } });
+
+    let response = await fetch42(`/v2/users/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+
     if (response.status === 401) {
         cachedToken = null;
         token = await get42AppToken();
-        response = await fetch42(`/v2/users/${encodeURIComponent(login)}`, { headers: { Authorization: `Bearer ${token}` } });
+
+        response = await fetch42(`/v2/users/${id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
     }
-    if (!response.ok) throw new HttpError(502, "Unable to retrieve 42 profile");
+
+    if (!response.ok)
+        throw new HttpError(502, "Unable to retrieve 42 profile");
+
     const profile = parse42Profile(await read42Json(response));
-    if (profile.login.toLowerCase() !== login.toLowerCase()) throw new HttpError(502, "42 profile does not match the requested login");
+
+    if (profile.id !== id)
+        throw new HttpError(502, "42 profile ID mismatch");
+
     return profile;
 }
 

@@ -164,7 +164,6 @@ export async function updateProfile(
     user: User,
     data: {
         displayname?: string;
-        location?: string | null;
         avatarUrl?: string | null;
     }
 ) {
@@ -224,4 +223,30 @@ export async function initialize42Avatar(user: User, buffer: Buffer) {
                 console.error("Avatar cleanup failed:", error);
             });
     }
+}
+
+export async function refresh42Profile(user: User, profile: FortyTwoUser) {
+    if (user.intraId !== profile.id)
+        throw new HttpError(502, "42 profile ID mismatch");
+
+    const primaryCampusId = profile.campus_users
+        ?.find(c => c.is_primary)?.campus_id;
+
+    const campus = profile.campus
+        ?.find(c => c.id === primaryCampusId)?.name
+        ?? profile.campus?.[0]?.name;
+
+    return prisma.user.update({
+        where: {
+            id: user.id,
+            authVersion: user.authVersion
+        },
+        data: {
+            username: profile.login,
+            campus: campus ?? user.campus,
+            location: profile.location === undefined
+                ? user.location
+                : profile.location
+        }
+    });
 }
