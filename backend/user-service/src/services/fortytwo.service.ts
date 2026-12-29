@@ -39,24 +39,49 @@ export async function read42Json(response: Response): Promise<unknown> {
     }
 }
 
+async function requestNewToken(): Promise<string> {
+    const clientId = process.env.FORTYTWO_CLIENT_ID;
+    const clientSecret = process.env.FORTYTWO_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret)
+        throw new HttpError(503, "42 API is not configured");
+
+    const response = await fetch42("/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            grant_type: "client_credentials",
+            client_id: clientId,
+            client_secret: clientSecret
+        })
+    });
+
+    if (!response.ok)
+        throw new HttpError(502, "42 app authentication failed");
+
+    const data = z.object({
+        access_token: z.string().min(1),
+        expires_in: z.number().positive()
+    }).safeParse(await read42Json(response));
+
+    if (!data.success)
+        throw new HttpError(502, "Invalid 42 token data");
+
+    cachedToken = data.data.access_token;
+    tokenExpiresAt = Date.now() + Math.max(0, data.data.expires_in - 30) * 1000;
+
+    return cachedToken;
+}
+
 async function get42AppToken(): Promise<string> {
-    if (cachedToken && Date.now() < tokenExpiresAt) return cachedToken;
-    if (pendingTokenRequest) return pendingTokenRequest;
-    pendingTokenRequest = (async () => {
-        const clientId = process.env.FORTYTWO_CLIENT_ID;
-        const clientSecret = process.env.FORTYTWO_CLIENT_SECRET;
-        if (!clientId || !clientSecret) throw new HttpError(503, "42 API is not configured");
-        const response = await fetch42("/oauth/token", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ grant_type: "client_credentials", client_id: clientId, client_secret: clientSecret })
-        });
-        if (!response.ok) throw new HttpError(502, "42 app authentication failed");
-        const data = z.object({ access_token: z.string().min(1), expires_in: z.number().positive() }).safeParse(await read42Json(response));
-        if (!data.success) throw new HttpError(502, "Invalid 42 token data");
-        cachedToken = data.data.access_token;
-        tokenExpiresAt = Date.now() + Math.max(0, data.data.expires_in - 30) * 1000;
+    if (cachedToken && Date.now() < tokenExpiresAt)
         return cachedToken;
-    })();
+
+    if (pendingTokenRequest)
+        return pendingTokenRequest;
+
+    pendingTokenRequest = requestNewToken();
+
     try {
         return await pendingTokenRequest;
     } finally {
@@ -64,16 +89,86 @@ async function get42AppToken(): Promise<string> {
     }
 }
 
-export async function get42UserByLogin(login: string): Promise<FortyTwoUser> {
+export async function get42UserById(id: number): Promise<FortyTwoUser> {
     let token = await get42AppToken();
-    let response = await fetch42(`/v2/users/${encodeURIComponent(login)}`, { headers: { Authorization: `Bearer ${token}` } });
+
+    let response = await fetch42(`/v2/users/${id}`, {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+
     if (response.status === 401) {
         cachedToken = null;
         token = await get42AppToken();
-        response = await fetch42(`/v2/users/${encodeURIComponent(login)}`, { headers: { Authorization: `Bearer ${token}` } });
+
+        response = await fetch42(`/v2/users/${id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
     }
-    if (!response.ok) throw new HttpError(502, "Unable to retrieve 42 profile");
+
+    if (!response.ok)
+        throw new HttpError(502, "Unable to retrieve 42 profile");
+
     const profile = parse42Profile(await read42Json(response));
-    if (profile.login.toLowerCase() !== login.toLowerCase()) throw new HttpError(502, "42 profile does not match the requested login");
+
+    if (profile.id !== id)
+        throw new HttpError(502, "42 profile ID mismatch");
+
     return profile;
+}
+
+export async function download42Avatar(
+    link: string | null | undefined,
+    accessToken: string
+): Promise<Buffer | null> {
+    if (!link) return null;
+
+    try {
+        const url = new URL(link);
+
+        if (
+            url.origin !== "https://cdn.intra.42.fr" ||
+            url.username ||
+            url.password
+        ) return null;
+
+        const response = await fetch(url, {
+            headers: {
+                Authorization: `Bearer ${accessToken}`
+            },
+            redirect: "error",
+            signal: AbortSignal.timeout(10000)
+        });
+
+        if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            return null;
+        }
+
+        const reader = response.body.getReader();
+        const chunks: Buffer[] = [];
+        let size = 0;
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+
+                if (done) break;
+
+                size += value.byteLength;
+
+                if (size > 3 * 1024 * 1024) {
+                    await reader.cancel();
+                    return null;
+                }
+
+                chunks.push(Buffer.from(value));
+            }
+        } finally {
+            reader.releaseLock();
+        }
+
+        return size > 0 ? Buffer.concat(chunks) : null;
+    } catch {
+        return null;
+    }
 }

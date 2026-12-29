@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { HttpError } from "../lib/http-error";
+import { frontendUrl } from "../config/runtime";
 
 const transporter = nodemailer.createTransport({
     service: "gmail",
@@ -22,6 +23,13 @@ export function sendVerificationEmail(email: string, code: string) {
 }
 
 export function sendPasswordResetEmail(email: string, token: string) {
-    // The token is submitted by the frontend to POST /auth/reset-password.
-    return send(email, "Reset your password", `Your password reset token is: ${token}\nIt expires in 15 minutes. If you did not request this, ignore this email.`);
+    const resetUrl = new URL("/reset-password", frontendUrl);
+
+    resetUrl.searchParams.set("token", token);
+
+    return send(
+        email,
+        "Reset your password",
+        `Click the link below to reset your password:\n\n${resetUrl.href}\n\nThis link expires in 15 minutes. If you did not request this, ignore this email.`
+    );
 }

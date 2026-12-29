@@ -17,7 +17,8 @@ test("normalizes email consistently and requires matching passwords", () => {
     const input = { email: " Student@STUDENT.1337.MA ", password: "password123", confirmpassword: "password123" };
     assert.equal(registerSchema.parse(input).email, "student@student.1337.ma");
     assert.equal(registerSchema.safeParse({ ...input, confirmpassword: "different" }).success, false);
-    assert.equal(registerSchema.safeParse({ ...input, email: "student@example.com" }).success, false);
+    assert.equal(registerSchema.safeParse({ ...input, email: "student@example.com" }).success, true);
+    assert.equal(registerSchema.safeParse({ ...input, email: "invalid-email" }).success, false);
 });
 
 test("profile edits cannot overwrite identity, password or points", () => {
@@ -25,7 +26,18 @@ test("profile edits cannot overwrite identity, password or points", () => {
         assert.equal(profileSchema.safeParse(data).success, false);
     }
     assert.equal(profileSchema.safeParse({ avatarUrl: "javascript:alert(1)" }).success, false);
-    assert.equal(profileSchema.safeParse({ displayname: " Student ", location: null }).success, true);
+    assert.equal(profileSchema.safeParse({
+        displayname: " Student "
+    }).success, true);
+    
+    assert.equal(profileSchema.safeParse({
+        location: null
+    }).success, false);
+    
+    assert.equal(profileSchema.safeParse({
+        displayname: "Student",
+        location: "c1r3p5"
+    }).success, false);
 });
 
 test("reset tokens must be 256-bit hex strings", () => {
