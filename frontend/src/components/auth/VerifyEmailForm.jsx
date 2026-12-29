@@ -66,8 +66,8 @@ export default function VerifyEmailForm({
     }
     setloading(true);
     try {
-      await resendCode(email.trim().toLowerCase());
-      setsuccess("A new code has been sent. Check your email.");
+      const data = await resendCode(email.trim().toLowerCase());
+      setsuccess(data.message || "If a pending registration exists, a new code will be sent.");
       setCoolDown(60);
     } catch (error) {
       seterror(error.message);

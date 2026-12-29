@@ -10,23 +10,31 @@ export default function useSessionMessages(id) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    async function load() {
-      setState((previous) => ({ ...previous, loading: true, error: "" }));
+    let timer;
+    async function load(initial = false) {
+      if (initial) setState((previous) => ({ ...previous, loading: true, error: "" }));
       try {
-        const messages = await getSessionMessages(id, controller.signal);
-        if (!controller.signal.aborted)
-          setState({ messages, loading: false, error: "" });
+        if (initial || !document.hidden) {
+          const messages = await getSessionMessages(id, controller.signal);
+          if (!controller.signal.aborted)
+            setState({ messages, loading: false, error: "" });
+        }
       } catch (error) {
-        if (!controller.signal.aborted)
+        if (initial && !controller.signal.aborted)
           setState((previous) => ({
             ...previous,
             loading: false,
             error: error.message,
           }));
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(load, 5000);
       }
     }
-    load();
-    return () => controller.abort();
+    load(true);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [id, revision]);
   return { ...state, reload: () => setRevision((value) => value + 1) };
 }

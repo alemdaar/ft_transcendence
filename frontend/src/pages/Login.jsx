@@ -1,10 +1,11 @@
 import Intra42Button from '../components/auth/Intra42Button';
 import LoginForm from "../components/auth/LoginForm.jsx";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import hat from "../assets/hat.svg";
 
 export default function Login() {
   const [params] = useSearchParams();
+  const { state } = useLocation();
   const accountExists = params.get("authError") === "account-exists";
 
   return (
@@ -34,10 +35,27 @@ export default function Login() {
           </p>
         )}
 
+        {state?.passwordChanged === true && (
+          <p role="status" className="mb-5 rounded-xl bg-selected p-3 text-sm text-highlight">
+            Password changed. Please sign in again.
+          </p>
+        )}
+        {state?.passwordReset === true && (
+          <p role="status" className="mb-5 rounded-xl bg-selected p-3 text-sm text-highlight">
+            Password reset. Please sign in again.
+          </p>
+        )}
+
         <div className="mb-5">
           <Intra42Button dividerPosition="after" />
         </div>
         <LoginForm />
+
+        <div className="mt-4 text-end text-sm">
+          <Link to="/forgot-password" className="font-semibold text-highlight hover:underline">
+            Forgot password?
+          </Link>
+        </div>
 
         <p className="mt-6 text-center text-sm text-muted ">
           Don't have an account?{" "}

@@ -7,6 +7,28 @@ export default function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [connection, setConnection] = useState(null);
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    let socket;
+    const client = new URL("/socket.io/socket.io.esm.min.js", window.location.origin).href;
+    // B1 serves the Socket.IO client that matches its protocol version.
+    import(/* @vite-ignore */ client).then(({ io }) => {
+      if (!active) return;
+      socket = io({ withCredentials: true, autoConnect: false });
+      setConnection({ userId, socket });
+      socket.connect();
+    }).catch(() => {
+      // Friends and chat still support HTTP if the socket client is unavailable.
+    });
+    return () => {
+      active = false;
+      socket?.disconnect();
+    };
+  }, [userId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,6 +57,14 @@ export default function AuthProvider({ children }) {
     await auth.logout();
     setUser(null);
   }
+  async function changePassword(fields) {
+    await auth.changePassword(fields);
+    setUser(null);
+  }
+  async function resetPassword(fields) {
+    await auth.resetPassword(fields);
+    setUser(null);
+  }
   function retry() {
     setRevision((value) => value + 1);
   }
@@ -49,7 +79,7 @@ export default function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, error, signIn, signOut, retry, updateUser }}
+      value={{ user, loading, error, signIn, signOut, changePassword, resetPassword, retry, updateUser, socket: connection?.userId === userId ? connection?.socket : null }}
     >
       {children}
     </AuthContext.Provider>

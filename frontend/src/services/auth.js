@@ -63,9 +63,14 @@ export async function login(email, password) {
   return authRequest("login", { body: { email, password } });
 }
 export async function logout() {
-  const data = await authRequest("logout", { body: {} });
-  clearAccessToken();
-  return data;
+  try {
+    const data = await authRequest("logout", { method: "POST" });
+    clearAccessToken();
+    return data;
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    clearAccessToken();
+  }
 }
 export const register = (data) => authRequest("register", { body: data });
 export const verifyEmail = (email, code) =>
@@ -75,6 +80,19 @@ export const resendCode = (email) =>
 
 export const updateProfile = (fields) =>
   authRequest("me", { method: "PATCH", body: fields });
+
+export async function changePassword(fields) {
+  await authRequest("change-password", { body: fields });
+  clearAccessToken();
+}
+
+export const forgotPassword = (email) =>
+  authRequest("forgot-password", { body: { email } });
+
+export async function resetPassword(fields) {
+  await authRequest("reset-password", { body: fields });
+  clearAccessToken();
+}
 
 export function uploadAvatar(file) {
   const body = new FormData();

@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
-import { MessageSquare, Send, RefreshCw } from "lucide-react";
+import { MessageSquare, RefreshCw } from "lucide-react";
 import Button from "../ui/Button";
-import SessionMessage from "./SessionMessage";
+import ChatComposer from "../chat/ChatComposer";
+import ChatMessage from "../chat/ChatMessage";
+import ChatThread from "../chat/ChatThread";
 import useSessionMessages from "../../hooks/useSessionMessages";
 import { sendSessionMessage } from "../../services/studySessions";
 
@@ -71,14 +73,12 @@ export default function SessionMessages({ request, profiles, userId }) {
           No messages yet. Start the conversation.
         </p>
       )}
-      <ol
-        aria-label="Session messages"
-        className="max-h-96 space-y-3 overflow-y-auto py-2"
-      >
+      <ChatThread label="Session messages" latestId={messages.at(-1)?.id} className="max-h-96 pe-2">
         {messages.map((message) => (
-          <SessionMessage
+          <ChatMessage
             key={message.id}
-            message={message}
+            content={message.text}
+            sentAt={message.created_at}
             own={Number(message.sender_id) === Number(userId)}
             sender={
               Number(message.sender_id) === Number(request.asker_id)
@@ -89,45 +89,26 @@ export default function SessionMessages({ request, profiles, userId }) {
             }
           />
         ))}
-      </ol>
-      <form
-        onSubmit={submit}
-        className="mt-5 space-y-2 border-t border-line pt-4"
-      >
-        <label htmlFor="session-message" className="block text-sm font-medium">
-          Message
-        </label>
-        <textarea
+      </ChatThread>
+      <div className="mt-5 space-y-2">
+        <ChatComposer
           id="session-message"
-          name="msg"
-          value={draft}
+          draft={draft}
           maxLength={500}
-          required
-          disabled={sending}
-          rows={2}
-          onChange={(event) => {
-            setDraft(event.target.value);
+          sending={sending}
+          showCount
+          onChange={value => {
+            setDraft(value);
             setSendError("");
           }}
-          aria-describedby="message-length"
-          className="input resize-y"
-          placeholder="Write a message…"
+          onSubmit={submit}
         />
-        <div className="flex items-center justify-between gap-3">
-          <span id="message-length" className="text-xs text-muted">
-            {draft.length}/500
-          </span>
-          <Button type="submit" disabled={sending || !draft.trim()}>
-            <Send size={16} />
-            {sending ? "Sending…" : "Send"}
-          </Button>
-        </div>
         {sendError && (
           <p role="alert" className="text-sm text-danger">
             {sendError}
           </p>
         )}
-      </form>
+      </div>
     </section>
   );
 }

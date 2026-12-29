@@ -7,6 +7,11 @@ export default defineConfig({
   server: {
     strictPort: true,
     proxy: {
+      '/socket.io': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+        ws: true
+      },
       '/auth': {
         target: 'http://localhost:3001',
         changeOrigin: true,
@@ -25,6 +30,16 @@ export default defineConfig({
         target: 'http://localhost:3005',
         changeOrigin: true,
         rewrite: path => path.replace('/api/study', '')
+      },
+      '/api/friends': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+        rewrite: path => path.replace('/api', '')
+      },
+      '/api/users': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+        rewrite: path => path.replace('/api', '')
       },
       '/api/groups': {
         target: 'http://localhost:3002',

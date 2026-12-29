@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter {
+    animation: page-enter 180ms ease-out;
+  }
+}
+
 .group-more-dialog {
   inset: auto 0 0;
   width: 100%;
@@ -147,6 +160,84 @@
   --warning: #f3ca85;
   --warning-soft: #3c3021;
 }
+.dashboard-layout,
+.home-dashboard-sidebar {
+  --bg: #f5f8f8;
+  --surface: #ffffff;
+  --fg: #162634;
+  --muted: #546779;
+  --line: #e1e8ea;
+  --soft: #edf1f3;
+  --primary: #058553;
+  --primary-hover: #006840;
+  --highlight: #04784b;
+  --highlight-hover: #006840;
+  --selected: #e6f8f0;
+  --info: #345fc0;
+  --info-soft: #eaf1ff;
+}
+.dark .dashboard-theme,
+.dark .home-dashboard-sidebar {
+  --bg: #0d1112;
+  --surface: #161b1d;
+  --line: #2b3437;
+  --soft: #2c393c;
+  --fg: #f8fafc;
+  --muted: #a7b0b5;
+  --primary: #52f5b1;
+  --primary-hover: #3de5a0;
+  --on-primary: #0d2019;
+  --selected: #0d3d2c;
+  --highlight: #52f5b1;
+  --highlight-hover: #a0fbd5;
+  --info: #b6d1ff;
+  --info-soft: #25364c;
+}
+.dark .home-dashboard-sidebar {
+  --home-sidebar: #0f1314;
+}
+.home-dashboard-sidebar {
+  background-color: var(--home-sidebar, var(--surface));
+  color: var(--fg);
+}
+.home-partner-hero {
+  background-image:
+    radial-gradient(ellipse at 98% 2%, #267750 0 29%, transparent 29.5%),
+    radial-gradient(ellipse at 76% 122%, #217a50 0 39%, transparent 39.5%),
+    radial-gradient(ellipse at 74% 30%, #176746 0 32%, transparent 32.5%);
+}
+.home-partner-hero:dir(rtl) {
+  background-image:
+    radial-gradient(ellipse at 2% 2%, #267750 0 29%, transparent 29.5%),
+    radial-gradient(ellipse at 24% 122%, #217a50 0 39%, transparent 39.5%),
+    radial-gradient(ellipse at 26% 30%, #176746 0 32%, transparent 32.5%);
+}
+@keyframes home-drawer-enter {
+  from { translate: -100%; }
+}
+@keyframes home-drawer-enter-rtl {
+  from { translate: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-dashboard-drawer[open] {
+    animation: home-drawer-enter 200ms ease-out;
+  }
+  .home-dashboard-drawer[open]:dir(rtl) {
+    animation-name: home-drawer-enter-rtl;
+  }
+}
+@keyframes progress-fill {
+  from { transform: scaleX(0); }
+}
+@keyframes account-menu-in {
+  from { opacity: 0; translate: 0 0.25rem; }
+}
+@utility animate-progress-fill {
+  animation: progress-fill 250ms ease-out;
+}
+@utility animate-account-menu-in {
+  animation: account-menu-in 160ms ease-out;
+}
 @theme inline {
   --color-selected: var(--selected);
   --color-highlight: var(--highlight);
@@ -267,7 +358,7 @@
   max-width: 85vw;
   height: 100dvh;
   max-height: 100dvh;
-  background: var(--surface);
+  background: var(--home-sidebar, var(--surface));
   color: var(--fg);
 }
 .mobile-sidebar::backdrop {

@@ -9,7 +9,7 @@ import {
   rejectGroupJoinRequest,
 } from "../../services/groupPeople";
 
-export default function GroupJoinRequestsSection({ groupId, onApproved, joinRequests }) {
+export default function GroupJoinRequestsSection({ groupId, groupsSearch, onApproved, joinRequests }) {
   const { hash } = useLocation();
   const { requests, loading, error, reload, removeRequest } =
     joinRequests;
@@ -102,6 +102,11 @@ export default function GroupJoinRequestsSection({ groupId, onApproved, joinRequ
           >
             <GroupPerson
               profile={request.profile}
+              profileLink={{
+                to: `/profile/${request.userID}`,
+                state: { groupId, groupsSearch, groupJoinRequestId: request.id },
+              }}
+              showAvatar
               date={request.requestedAt}
               dateLabel="Requested"
             />

@@ -1,12 +1,16 @@
 import { useRef, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import ChangePasswordForm from "../components/auth/ChangePasswordForm";
 import ProfileAvatarForm from "../components/auth/ProfileAvatarForm";
 import ProfileDetailsForm from "../components/auth/ProfileDetailsForm";
+import ProfileProgress from "../components/auth/ProfileProgress";
 import SuccessNotice from "../components/ui/SuccessNotice";
 import useAuth from "../hooks/useAuth";
 import { updateProfile, uploadAvatar } from "../services/auth";
 
 export default function Profile() {
   const { user, updateUser } = useAuth();
+  const { headerControls, studyProgress } = useOutletContext();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -45,8 +49,11 @@ export default function Profile() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <h2 className="text-2xl font-bold">Edit profile</h2>
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-[36px]">Edit profile</h1>
+        {headerControls}
+      </div>
       {error && (
         <p
           role="alert"
@@ -58,25 +65,31 @@ export default function Profile() {
       {notice && (
         <SuccessNotice message={notice} onDismiss={() => setNotice("")} />
       )}
-      <ProfileAvatarForm
-        user={user}
-        busy={busy}
-        onUpload={(file) =>
-          save(() => uploadAvatar(file), "Profile photo updated.")
-        }
-        onRemove={() =>
-          save(
-            () => updateProfile({ avatarUrl: null }),
-            "Profile photo removed.",
-          )
-        }
-      />
-      <ProfileDetailsForm
-        key={JSON.stringify([user.id, user.displayname, user.location])}
-        user={user}
-        busy={busy}
-        onSave={(fields) => save(() => updateProfile(fields), "Profile saved.")}
-      />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
+        <div className="min-w-0 space-y-5 sm:space-y-6">
+          <ProfileAvatarForm
+            user={user}
+            busy={busy}
+            onUpload={(file) =>
+              save(() => uploadAvatar(file), "Profile photo updated.")
+            }
+            onRemove={() =>
+              save(
+                () => updateProfile({ avatarUrl: null }),
+                "Profile photo removed.",
+              )
+            }
+          />
+          <ProfileDetailsForm
+            key={JSON.stringify([user.id, user.displayname])}
+            user={user}
+            busy={busy}
+            onSave={(fields) => save(() => updateProfile(fields), "Profile saved.")}
+          />
+          <ChangePasswordForm key={user.id} />
+        </div>
+        <ProfileProgress {...studyProgress} dashboard />
+      </div>
     </div>
   );
 }

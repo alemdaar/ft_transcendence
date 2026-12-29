@@ -16,7 +16,7 @@ export function sessionPermissions(request, userId) {
     arrived,
     canAccept: asker && pending && onsite,
     canTravel: participant && claimed && onsite && Boolean(request.meetup),
-    canComplete: asker && claimed && (!onsite || arrived),
+    canComplete: asker && claimed && (!onsite || Boolean(request.meetup?.asker_arrived && request.meetup?.helper_arrived)),
     canLeave: (asker && (pending || claimed)) || (helper && claimed),
     canChat: participant && claimed && request.mode === "online",
     waitingForAcceptance: helper && pending && onsite,

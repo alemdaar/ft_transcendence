@@ -8,7 +8,7 @@ import { GroupRoleBadge } from "./GroupBadges";
 import { changeGroupMemberRole, removeGroupMember } from "../../services/groupPeople";
 import { normalizeProfile } from "../../utils/sessionProfiles";
 
-const memberColumns = "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,1fr)]";
+const memberColumns = "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_4rem]";
 
 function MemberJoinedDate({ date, className }) {
   const joined = new Date(date);
@@ -42,73 +42,71 @@ function positionMemberActions(details) {
   menu.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`;
 }
 
-function MemberRoleCell({ member, menuName, canChangeRole, canRemove, disabled, onChangeRole, onRemove }) {
+function MemberActions({ member, menuName, canChangeRole, canRemove, disabled, onChangeRole, onRemove }) {
+  if (!canChangeRole && !canRemove) return null;
+
   const memberName = member.profile?.name || "Unknown user";
   const leaving = member.isCurrentUser;
 
   return (
-    <div className="flex min-w-0 items-center justify-end gap-2 sm:justify-start">
-      <GroupRoleBadge role={member.role} />
-      {(canChangeRole || canRemove) && (
-        <details
-          name={menuName}
-          className="relative"
-          onToggle={(event) => {
-            if (event.currentTarget.open) positionMemberActions(event.currentTarget);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.currentTarget.open) closeMemberActions(event.currentTarget);
-          }}
-          onBlur={(event) => {
-            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-              event.currentTarget.open = false;
-            }
-          }}
-        >
-          <summary
-            aria-label={`Actions for ${memberName}`}
-            className="btn-secondary size-9 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden"
+    <details
+      name={menuName}
+      className="relative"
+      onToggle={(event) => {
+        if (event.currentTarget.open) positionMemberActions(event.currentTarget);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && event.currentTarget.open) closeMemberActions(event.currentTarget);
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          event.currentTarget.open = false;
+        }
+      }}
+    >
+      <summary
+        aria-label={`Actions for ${memberName}`}
+        className="btn-secondary size-9 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden"
+      >
+        <Ellipsis size={18} aria-hidden="true" />
+      </summary>
+      <div data-member-actions className="absolute end-0 top-full z-40 mt-2 w-44 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1 shadow-lg data-[placement=above]:top-auto data-[placement=above]:bottom-full data-[placement=above]:mt-0 data-[placement=above]:mb-2">
+        {canChangeRole && (
+          <Button
+            variant="ghost"
+            className="w-full justify-start"
+            disabled={disabled}
+            aria-label={`${member.role === "ADMIN" ? "Demote" : "Promote"} member ${member.id}`}
+            onClick={(event) => {
+              closeMemberActions(event.currentTarget.closest("details"));
+              onChangeRole(member);
+            }}
           >
-            <Ellipsis size={18} aria-hidden="true" />
-          </summary>
-          <div data-member-actions className="absolute end-0 top-full z-40 mt-2 w-44 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1 shadow-lg data-[placement=above]:top-auto data-[placement=above]:bottom-full data-[placement=above]:mt-0 data-[placement=above]:mb-2">
-            {canChangeRole && (
-              <Button
-                variant="ghost"
-                className="w-full justify-start"
-                disabled={disabled}
-                aria-label={`${member.role === "ADMIN" ? "Demote" : "Promote"} member ${member.id}`}
-                onClick={(event) => {
-                  closeMemberActions(event.currentTarget.closest("details"));
-                  onChangeRole(member);
-                }}
-              >
-                {member.role === "ADMIN" ? "Make member" : "Make admin"}
-              </Button>
-            )}
-            {canRemove && (
-              <Button
-                variant="ghost"
-                className="w-full justify-start text-danger"
-                disabled={disabled}
-                aria-label={leaving ? "Leave group" : `Remove ${memberName} from group`}
-                onClick={(event) => {
-                  closeMemberActions(event.currentTarget.closest("details"));
-                  onRemove(member);
-                }}
-              >
-                {leaving ? "Leave group" : "Remove member"}
-              </Button>
-            )}
-          </div>
-        </details>
-      )}
-    </div>
+            {member.role === "ADMIN" ? "Make member" : "Make admin"}
+          </Button>
+        )}
+        {canRemove && (
+          <Button
+            variant="ghost"
+            className="w-full justify-start text-danger"
+            disabled={disabled}
+            aria-label={leaving ? "Leave group" : `Remove ${memberName} from group`}
+            onClick={(event) => {
+              closeMemberActions(event.currentTarget.closest("details"));
+              onRemove(member);
+            }}
+          >
+            {leaving ? "Leave group" : "Remove member"}
+          </Button>
+        )}
+      </div>
+    </details>
   );
 }
 
 export default function GroupMembersSection({
   groupId,
+  groupsSearch,
   members,
   profilesLoaded,
   loading,
@@ -276,17 +274,23 @@ export default function GroupMembersSection({
       )}
       {!!matching.length && (
         <div aria-hidden="true" className={`hidden gap-4 border-b border-line px-2 pb-2 text-xs font-semibold text-muted sm:grid ${memberColumns}`}>
-          <span>Member</span><span>Joined</span><span>Role</span>
+          <span>Member</span>
+          <span>Joined</span>
+          <span>Role</span>
+          <span className="text-end">Actions</span>
         </div>
       )}
       <ul ref={memberList} className="divide-y divide-line">
         {matching.map((member) => (
           <li
             key={member.id}
-            className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3.5 sm:gap-4 sm:px-2 ${memberColumns}`}
+            className={`grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 py-3.5 sm:gap-4 sm:px-2 ${memberColumns}`}
           >
             <GroupPerson
               profile={member.profile}
+              profileLink={!member.isCurrentUser && typeof groupsSearch === "string"
+                ? { to: `/profile/${member.userID}`, state: { groupId, groupsSearch } }
+                : undefined}
               isCurrentUser={member.isCurrentUser}
               showAvatar
               wrapName
@@ -294,15 +298,20 @@ export default function GroupMembersSection({
               <MemberJoinedDate date={member.joinedAt} className="mt-1 text-xs text-muted sm:hidden" />
             </GroupPerson>
             <MemberJoinedDate date={member.joinedAt} className="hidden text-sm text-muted sm:block" />
-            <MemberRoleCell
-              member={member}
-              menuName={`${searchId}-member-actions`}
-              canChangeRole={isOwner && member.role !== "OWNER"}
-              canRemove={!error && canRemove(member)}
-              disabled={loading || busy !== null}
-              onChangeRole={changeRole}
-              onRemove={openRemoval}
-            />
+            <div className="flex min-w-0 items-center justify-end sm:justify-start">
+              <GroupRoleBadge role={member.role} />
+            </div>
+            <div className="flex justify-end">
+              <MemberActions
+                member={member}
+                menuName={`${searchId}-member-actions`}
+                canChangeRole={isOwner && member.role !== "OWNER"}
+                canRemove={!error && canRemove(member)}
+                disabled={loading || busy !== null}
+                onChangeRole={changeRole}
+                onRemove={openRemoval}
+              />
+            </div>
           </li>
         ))}
       </ul>

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { UserRound } from "lucide-react";
+import { Link } from "react-router-dom";
 
-export default function GroupPerson({ profile, date, dateLabel, isCurrentUser = false, showAvatar = isCurrentUser, wrapName = false, children }) {
+export default function GroupPerson({ profile, profileLink, date, dateLabel, isCurrentUser = false, showAvatar = isCurrentUser, wrapName = false, children }) {
   const [failedAvatar, setFailedAvatar] = useState(null);
   const avatar = showAvatar ? profile?.avatar : null;
   const profileName = profile?.name?.trim();
@@ -10,6 +11,7 @@ export default function GroupPerson({ profile, date, dateLabel, isCurrentUser = 
     ? profileName.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toUpperCase()
     : null;
   const timestamp = new Date(date);
+  const nameClass = `text-sm font-semibold text-fg ${wrapName ? "min-w-0 wrap-anywhere" : "truncate"}`;
   return (
     <div className="flex min-w-0 items-center gap-3">
       {avatar && avatar !== failedAvatar ? (
@@ -21,7 +23,11 @@ export default function GroupPerson({ profile, date, dateLabel, isCurrentUser = 
       )}
       <div className="min-w-0">
         <div className={`flex min-w-0 items-baseline gap-1.5 ${wrapName ? "flex-wrap" : ""}`}>
-          <p dir="auto" className={`text-sm font-semibold text-fg ${wrapName ? "min-w-0 [overflow-wrap:anywhere]" : "truncate"}`} title={name}>{name}</p>
+          {profileLink ? (
+            <Link {...profileLink} dir="auto" className={`${nameClass} rounded-sm hover:text-highlight hover:underline`} title={name}>{name}</Link>
+          ) : (
+            <p dir="auto" className={nameClass} title={name}>{name}</p>
+          )}
           {isCurrentUser && <span className="shrink-0 text-xs text-muted">(You)</span>}
         </div>
         {date && !Number.isNaN(timestamp.getTime()) && (

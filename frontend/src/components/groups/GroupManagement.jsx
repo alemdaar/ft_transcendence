@@ -89,6 +89,7 @@ export default function GroupManagement({ group, onMemberCount, backTo }) {
       >
         <GroupMembersSection
           groupId={group.id}
+          groupsSearch={backTo.search}
           members={members}
           profilesLoaded={profilesLoaded}
           loading={loading}
@@ -111,7 +112,7 @@ export default function GroupManagement({ group, onMemberCount, backTo }) {
           aria-labelledby={`${tabsId}-requests-tab`}
           hidden={activeTab !== "requests"}
         >
-          <GroupJoinRequestsSection groupId={group.id} onApproved={reload} joinRequests={joinRequests} />
+          <GroupJoinRequestsSection groupId={group.id} groupsSearch={backTo.search} onApproved={reload} joinRequests={joinRequests} />
         </div>
       )}
       {isOwner && deleting && (

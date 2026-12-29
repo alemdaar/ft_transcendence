@@ -1,10 +1,11 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useOutletContext } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import Button from "../ui/Button";
 
 export default function RequireAuth() {
   const { user, loading, error, retry } = useAuth();
   const location = useLocation();
+  const layoutContext = useOutletContext();
   if (loading)
     return (
       <p role="status" className="p-12 text-center text-muted">
@@ -23,5 +24,5 @@ export default function RequireAuth() {
     );
   if (!user)
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  return <Outlet />;
+  return <Outlet context={layoutContext} />;
 }
