@@ -4,8 +4,20 @@ export function apiErrorMessage(data, fallback) {
   if (Array.isArray(error)) {
     const messages = error
       .map((item) => (typeof item === "string" ? item : item?.message))
-      .filter(Boolean);
+      .filter(message => typeof message === "string" && message.trim());
     if (messages.length) return messages.join(" ");
   }
   return fallback;
+}
+
+export async function fetchApi(path, options) {
+  try {
+    return await fetch(path, options);
+  } catch (error) {
+    if (error?.name === "AbortError" || options?.signal?.aborted || !(error instanceof TypeError)) throw error;
+    const message = globalThis.navigator?.onLine === false
+      ? "You’re offline. Reconnect and try again."
+      : "Couldn’t reach the server. Check your connection and try again.";
+    throw new Error(message, { cause: error });
+  }
 }

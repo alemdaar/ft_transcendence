@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getActivity } from "../services/requestActivity";
+import { activityReads } from "../services/readCache";
 
 export default function useRequestActivity(scope) {
   const [state, setState] = useState({
@@ -14,7 +15,7 @@ export default function useRequestActivity(scope) {
     async function load() {
       setState({ requests: [], loading: true, error: "" });
       try {
-        const requests = await getActivity(scope, controller.signal);
+        const requests = await activityReads.read(scope, controller.signal, signal => getActivity(scope, signal));
         if (!controller.signal.aborted)
           setState({
             requests: requests.filter(

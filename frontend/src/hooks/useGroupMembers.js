@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getGroupMembers } from '../services/groupPeople';
+import { readGroupMembers } from '../services/groupPeople';
 
 export default function useGroupMembers(id) {
   const [state, setState] = useState({ members: [], profilesLoaded: true, loading: true, error: '' });
@@ -9,7 +9,7 @@ export default function useGroupMembers(id) {
     async function load() {
       setState(previous => ({ ...previous, loading: true, error: '' }));
       try {
-        const result = await getGroupMembers(id, controller.signal);
+        const result = await readGroupMembers(id, controller.signal);
         if (!controller.signal.aborted) setState({ members: result.data, profilesLoaded: result.profilesLoaded, loading: false, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setState(previous => ({ ...previous, loading: false, error: error.message }));

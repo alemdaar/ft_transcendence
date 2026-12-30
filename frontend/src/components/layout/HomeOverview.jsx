@@ -1,117 +1,105 @@
+import { ArrowRight, CalendarDays, ChevronRight, FileText, MapPin, Monitor, UsersRound } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Hand, Users, BookOpen, ArrowRight, Clock3 } from "lucide-react";
-import useHomeOverview from "../../hooks/useHomeOverview";
+import ProfileProgress from "../auth/ProfileProgress";
+import RequestDetailsModal from "../study-requests/RequestDetailsModal";
+import HomeSessionBanner from "./HomeSessionBanner";
 
-export default function HomeOverview({ userId }) {
-  const { mine, claimed, groupCount, loading } = useHomeOverview(userId);
-  const items = [
-    {
-      label: "My requests",
-      count: mine?.length,
-      icon: Hand,
-      to: "/study-request?tab=activity",
-    },
-    {
-      label: "Requests I claimed",
-      count: claimed?.length,
-      icon: Users,
-      to: "/study-request?tab=activity&scope=iclaimed",
-    },
-    {
-      label: "My groups",
-      count: groupCount,
-      icon: BookOpen,
-      to: "/groups",
-      state: { view: "mine" },
-    },
-  ];
-  const recent = [
-    ...new Map(
-      [...(mine || []), ...(claimed || [])].map((request) => [
-        request.id,
-        request,
-      ]),
-    ).values(),
-  ]
-    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
-    .slice(0, 4);
-  return (
-    <div className="space-y-6">
-      <section aria-label="Your overview" className="grid gap-3 sm:grid-cols-3">
-        {items.map(({ label, count, icon: Icon, to, state }) => (
-          <Link
-            key={label}
-            to={to}
-            state={state}
-            className="card flex items-center gap-4 transition hover:border-highlight"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-selected text-highlight">
-              <Icon size={21} />
+const myRequests = "/study-request?tab=activity";
+const myClaims = myRequests + "&scope=iclaimed";
+const requestDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const accents = [
+  "bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300",
+  "bg-violet-100 text-violet-800 dark:bg-violet-500/20 dark:text-violet-300",
+  "badge-online",
+];
+
+function RecentRequestRow({ request, index, onDetails }) {
+  const date = new Date(request.created_at);
+  const hasDate = request.created_at && !Number.isNaN(date.getTime());
+  const place = request.mode === "online" ? "Online" : request.campus || (request.mode === "insite" ? "On site" : null);
+  const Icon = request.mode === "online" ? Monitor : request.mode === "insite" ? UsersRound : FileText;
+  const className = "flex min-h-18 w-full min-w-0 items-center gap-3 rounded-lg px-1 py-3 text-start transition-colors hover:bg-soft sm:gap-4";
+  const content = (
+    <>
+      <span className={"grid size-11 shrink-0 place-items-center rounded-xl sm:size-13 " + accents[index]}>
+        <Icon size={22} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold wrap-anywhere sm:text-base" dir="auto">{request.topic}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted sm:text-sm">
+          {hasDate && (
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays size={14} aria-hidden="true" />
+              <time dateTime={request.created_at}>{requestDate.format(date)}</time>
             </span>
-            <div>
-              <p className="text-2xl font-bold">
-                {loading || count == null ? "—" : count}
-              </p>
-              <p className="text-xs text-muted">{label}</p>
-              {!loading && count == null && (
-                <p className="mt-1 text-xs text-muted">Unavailable right now</p>
-              )}
-            </div>
-          </Link>
-        ))}
-      </section>
-      <section className="card" aria-labelledby="home-activity-title">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <h3 id="home-activity-title" className="font-semibold">
-            Your study activity
-          </h3>
-          <Link
-            to="/study-request?tab=activity"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-highlight"
-          >
-            View all <ArrowRight size={14} />
-          </Link>
-        </div>
-        {loading && (
-          <p role="status" className="py-6 text-sm text-muted">
-            Loading your activity…
-          </p>
-        )}
-        {!loading && !recent.length && (
-          <div className="py-6 text-center">
-            <Clock3 className="mx-auto mb-3 text-muted" size={28} />
-            <p className="text-sm font-medium">
-              {mine === null && claimed === null
-                ? "Activity is unavailable right now"
-                : "Your next study session starts here"}
-            </p>
-            <p className="mt-2 text-sm text-muted">
-              Visit Study Requests to ask for help or find someone to help.
-            </p>
+          )}
+          {place && <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" /><bdi>{place}</bdi></span>}
+        </span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-muted rtl:rotate-180" aria-hidden="true" />
+    </>
+  );
+  const sessionId = ["pending", "claimed"].includes(request.status) && request.session?.id;
+
+  return (
+    <li>
+      {sessionId
+        ? <Link to={"/sessions/" + sessionId} className={className}>{content}</Link>
+        : <button type="button" className={className} onClick={() => onDetails(request)}>{content}</button>}
+    </li>
+  );
+}
+
+export default function HomeOverview({ overview, studyProgress }) {
+  const { mine, claimed, loading } = overview;
+  const [selected, setSelected] = useState(null);
+  const requests = [...new Map(
+    [...(mine || []), ...(claimed || [])].map(request => [request.id, request]),
+  ).values()];
+  const recent = requests.sort((first, second) =>
+    (Date.parse(second.created_at) || 0) - (Date.parse(first.created_at) || 0)
+    || Number(second.id) - Number(first.id)
+  ).slice(0, 3);
+  const active = requests.filter(request => request.status === "claimed" && request.session?.id)
+    .sort((first, second) => (Date.parse(second.updated_at) || 0) - (Date.parse(first.updated_at) || 0))[0];
+
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
+        <section className="card space-y-2 p-4 shadow-none lg:p-6" aria-labelledby="home-activity-title">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="home-activity-title" className="text-xl font-bold tracking-tight sm:text-2xl">Recent requests</h2>
+            <Link to={myRequests} title={mine ? `${mine.length} study requests` : undefined} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-highlight hover:underline">
+              View all <ArrowRight size={16} aria-hidden="true" className="rtl:rotate-180" />
+            </Link>
           </div>
-        )}
-        <ul className="divide-y divide-line">
-          {recent.map((request) => (
-            <li key={request.id}>
-              <Link
-                className="flex items-center justify-between gap-4 py-3"
-                to={
-                  request.session?.id && ["pending", "claimed"].includes(request.status)
-                    ? "/sessions/" + request.session.id
-                    : "/study-request?tab=activity"
-                }
-              >
-                <span className="min-w-0 truncate text-sm font-medium">
-                  {request.topic}
-                </span>
-                <span className="badge shrink-0 bg-soft text-muted">
-                  {request.status}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+          {loading ? (
+            <div role="status" className="space-y-3 border-t border-line py-4">
+              <span className="sr-only">Loading recent requests…</span>
+              {[0, 1, 2].map(row => <div key={row} className="h-11 rounded-lg bg-soft motion-safe:animate-pulse" />)}
+            </div>
+          ) : recent.length ? (
+            <ul className="divide-y divide-line border-t border-line">
+              {recent.map((request, index) => <RecentRequestRow key={request.id} request={request} index={index} onDetails={setSelected} />)}
+            </ul>
+          ) : (
+            <p role="status" className="border-t border-line py-5 text-sm text-muted">
+              {mine === null && claimed === null ? "Recent requests are unavailable right now." : "No recent study requests yet."}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-x-4 border-t border-line pt-1 text-xs font-semibold text-muted">
+            <Link to={myClaims} className="inline-flex min-h-11 items-center gap-1.5 hover:text-highlight">
+              My claims {claimed && <span className="rounded-full bg-soft px-1.5 text-muted">{claimed.length}</span>}
+            </Link>
+          </div>
+        </section>
+        <ProfileProgress {...studyProgress} dashboard />
+      </div>
+      {active && !recent.includes(active) && (
+        <HomeSessionBanner activity={active} />
+      )}
+      {selected && <RequestDetailsModal request={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

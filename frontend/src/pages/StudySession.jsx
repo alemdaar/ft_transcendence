@@ -1,4 +1,4 @@
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useOutletContext, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import useStudySession from "../hooks/useStudySession";
 import SessionRequestInfo from "../components/sessions/SessionRequestInfo";
@@ -15,6 +15,7 @@ import SessionProposal from "../components/sessions/SessionProposal";
 export default function StudySession() {
   const { id } = useParams();
   const { state } = useLocation();
+  const { headerControls } = useOutletContext() ?? {};
   const returnSearch = typeof state?.studyRequestsSearch === "string" ? state.studyRequestsSearch : "?tab=activity";
   const returnToClaims = new URLSearchParams(returnSearch).get("scope") === "iclaimed";
   const { data, loading, error, reload, updateRequest } = useStudySession(id);
@@ -24,7 +25,7 @@ export default function StudySession() {
     data.succes.status === "pending" &&
     Boolean(data.succes.meetup);
   return (
-    <div className="space-y-7">
+    <div className="min-w-0 space-y-5 sm:space-y-6">
       <Link
         to={{ pathname: "/study-request", search: returnSearch }}
         className="inline-flex items-center gap-2 text-sm text-muted hover:text-fg"
@@ -32,7 +33,10 @@ export default function StudySession() {
         <ArrowLeft size={18} className="rtl:rotate-180" aria-hidden="true" />
         {returnToClaims ? "Back to My Claims" : "Back to My Requests"}
       </Link>
-      <h2 className="text-2xl font-bold">Session Hub</h2>
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-[36px]">Session Hub</h1>
+        {headerControls}
+      </div>
       {loading && (
         <p role="status" className="py-12 text-center text-muted">
           Loading session…
@@ -65,7 +69,7 @@ export default function StudySession() {
                     </div>
                   )}
                   <div className="card">
-                    <h3 className="mb-4 font-semibold">Session controls</h3>
+                    <h2 className="mb-4 font-semibold">Session controls</h2>
                     <SessionActions
                       key={"actions-" + id}
                       request={data.succes}

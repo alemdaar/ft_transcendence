@@ -1,5 +1,5 @@
 import SuccessNotice from "../components/ui/SuccessNotice";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useOutletContext } from "react-router-dom";
 
 import { useCallback, useEffect, useState } from "react";
 import GroupsHeader from "../components/groups/GroupsHeader";
@@ -12,6 +12,7 @@ export default function Groups() {
 
   const location = useLocation();
   const navigate = useNavigate();
+  const { refreshSidebarGroups } = useOutletContext() ?? {};
   const [notice, setNotice] = useState(location.state?.notice || "");
   const dismissNotice = useCallback(() => setNotice(""), []);
 
@@ -26,6 +27,7 @@ export default function Groups() {
   function handleChanged(message) {
     setNotice(message);
     setRevision((value) => value + 1);
+    refreshSidebarGroups?.();
   }
 
   return (
@@ -47,7 +49,7 @@ export default function Groups() {
       <CreateGroupModal
         open={showForm}
         onClose={() => setShowForm(false)}
-        onCreated={() => setRevision((value) => value + 1)}
+        onCreated={() => handleChanged("Group created. You can find it in My Groups.")}
       />
     </div>
   );

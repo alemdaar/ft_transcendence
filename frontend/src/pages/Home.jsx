@@ -1,90 +1,37 @@
-import { Link } from "react-router-dom";
-import { ArrowRight, BookOpen, Hand, MapPin, Zap } from "lucide-react";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
 import HomeOverview from "../components/layout/HomeOverview";
+import HomePartnerHero from "../components/layout/HomePartnerHero";
+import CreateStudyRequestModal from "../components/study-requests/CreateStudyRequestModal";
+import Button from "../components/ui/Button";
 
 export default function Home() {
   const { user } = useAuth();
-  const name = user?.displayname || user?.username || "Student";
+  const navigate = useNavigate();
+  const { headerControls, studyProgress, homeOverview } = useOutletContext();
+  const [showForm, setShowForm] = useState(false);
+
   return (
-    <div className="space-y-6">
-      <div className="rounded-2xl bg-brand-700 p-6 text-white sm:p-8">
-        <p className="mb-2 text-sm text-brand-100">
-          {user ? "Welcome back," : "Learn better together"}
-        </p>
-        <h2 className="text-2xl font-bold tracking-tight">
-          {user ? name : "Welcome to StudyPeer"}
-        </h2>
-        <p className="mt-2 text-sm text-brand-100">
-          Learn together, share knowledge, and grow with your peers.
-        </p>
-        {user && (
-          <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-white/15 pt-5 text-sm">
-            <span className="flex items-center gap-2">
-              <Zap size={17} />
-              {user.points ?? 0} points
-            </span>
-            {user.campus && (
-              <span className="flex items-center gap-2">
-                <MapPin size={17} />
-                {user.campus}
-              </span>
-            )}
-          </div>
-        )}
+    <div className="min-w-0 space-y-5 sm:space-y-6">
+      <div className="flex min-h-12 items-center justify-between gap-3">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-[36px]">Home</h1>
+        <div className="flex shrink-0 items-center gap-3">
+          {headerControls}
+          <Button aria-label="Post request" className="min-h-11 shrink-0 px-3 sm:px-5" onClick={() => setShowForm(true)}>
+            <Plus size={19} aria-hidden="true" />
+            <span>Post request</span>
+          </Button>
+        </div>
       </div>
-      {user && <HomeOverview key={user.id} userId={user.id} />}
-      <div>
-        <h3 className="text-lg font-semibold">What would you like to do?</h3>
-        <p className="mt-1 text-sm text-muted">
-          Connect with your peers through a request or a study group.
-        </p>
-      </div>
-      <section
-        className="grid gap-4 sm:grid-cols-2"
-        aria-label="Explore StudyPeer"
-      >
-        {[
-          {
-            to: "/study-request",
-            title: "Study Requests",
-            description: "Ask for help or share what you know.",
-            icon: Hand,
-          },
-          {
-            to: "/groups",
-            title: "Study Groups",
-            description: "Find your community and learn together.",
-            icon: BookOpen,
-          },
-        ].map(({ to, title, description, icon: Icon }) => (
-          <Link
-            key={to}
-            to={to}
-            className="card block transition hover:border-highlight"
-          >
-            <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-selected text-highlight">
-              <Icon size={22} />
-            </span>
-            <h3 className="font-bold">{title}</h3>
-            <p className="mt-2 text-sm text-muted">{description}</p>
-            <span className="mt-5 flex items-center gap-2 text-sm font-semibold text-highlight">
-              Explore <ArrowRight size={16} />
-            </span>
-          </Link>
-        ))}
-      </section>
-      {!user && (
-        <p className="text-center text-sm text-muted">
-          <Link
-            to="/login"
-            className="font-semibold text-highlight hover:underline"
-          >
-            Sign in
-          </Link>{" "}
-          to see your requests, sessions, and groups.
-        </p>
-      )}
+      <HomePartnerHero />
+      <HomeOverview key={user.id} overview={homeOverview} studyProgress={studyProgress} />
+      <CreateStudyRequestModal
+        open={showForm}
+        onClose={() => setShowForm(false)}
+        onCreated={() => navigate("/study-request?tab=activity&status=open")}
+      />
     </div>
   );
 }

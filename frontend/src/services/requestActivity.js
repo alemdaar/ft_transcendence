@@ -1,6 +1,7 @@
 import { normalizeSession } from '../utils/sessionProfiles.js';
 import { apiErrorMessage } from '../utils/apiError.js';
 import { studyFetch } from './studyFetch';
+import { validateRequestText } from '../utils/requestText.js';
 
 async function request(path, { method = 'GET', body, signal } = {}) {
   const response = await studyFetch(path, {
@@ -12,6 +13,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
   if (!response.ok) {
     const error = new Error(apiErrorMessage(data, 'Could not complete this request.'));
     error.status = response.status;
+    if (response.status === 429) error.retryAfter = Number(response.headers.get("Retry-After"));
     throw error;
   }
   return data;
@@ -27,10 +29,12 @@ export async function getActivity(scope, signal) {
   if (data?.message === empty || data?.error === empty) return [];
   throw new Error('Unexpected activity response.');
 }
-export const editRequest = (id, body) => request('/peer-request/myactivity/' + id, { method: 'PATCH', body });
+export async function editRequest(id, body) {
+  return request('/peer-request/myactivity/' + id, { method: 'PATCH', body: validateRequestText(body) });
+}
 export const deleteRequest = id => request('/peer-request/myactivity/' + id, { method: 'DELETE' });
 export async function getSession(id, signal) {
-  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw new Error('Invalid session ID.');
+  if (!/^[1-9]\d*$/.test(id) || Number(id) > 2147483647) throw new Error('Invalid session ID.');
   const data = await request('/sessions/' + id, { signal });
   return normalizeSession(data);
 }

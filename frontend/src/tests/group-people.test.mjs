@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 import { normalizeGroupPeople, isGroupOwner } from '../utils/groupPeople.js';
 
@@ -11,20 +12,33 @@ const fetchSource = (await readFile(new URL('../services/groupFetch.js', import.
   .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
 const fetchModule = 'data:text/javascript,' + encodeURIComponent(fetchSource);
 const source = (await readFile(new URL('../services/groupPeople.js', import.meta.url), 'utf8'))
+  .replace('./readCache.js', new URL('../services/readCache.js', import.meta.url).href)
   .replace("'./groupFetch'", JSON.stringify(fetchModule))
   .replace('../utils/groupPeople.js', new URL('../utils/groupPeople.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const member = { id: 9, userID: 89, role: 'MEMBER', joinedAt: '2026-11-18T10:55:05.657Z', profile: { id: 89, username: 'user_89', avatarUrl: '/avatar.png' } };
 
-test('creating a group skips whitespace-only names and descriptions before fetching', async () => {
+test('creating a group validates visible content and team size before fetching', async () => {
   const groupSource = (await readFile(new URL('../services/groups.js', import.meta.url), 'utf8'))
+    .replace('../utils/groupForm.js', new URL('../utils/groupForm.js', import.meta.url).href)
+    .replace('../utils/search.js', new URL('../utils/search.js', import.meta.url).href)
+    .replace('./readCache.js', new URL('../services/readCache.js', import.meta.url).href)
     .replace("'./groupFetch'", JSON.stringify(fetchModule));
   const { createGroup } = await import('data:text/javascript,' + encodeURIComponent(groupSource));
   const fields = { name: '  C practice  ', type: 'team', description: '  Review C together.\n', memberLimit: 3 };
   globalThis.groupTestFetch = async () => assert.fail('Invalid text must not be sent');
-  await assert.rejects(createGroup({ ...fields, name: '   \t  ' }), /group name.*3 characters/);
-  await assert.rejects(createGroup({ ...fields, description: '   \n  \t  ' }), /description for the group/);
+  for (const name of ['   \t  ', 'A   B', '\u200bمُ  \u200e', '👩‍💻  a']) {
+    await assert.rejects(createGroup({ ...fields, name }), /group name.*3 characters/);
+  }
+  for (const description of ['   \n  \t  ', '\u200b\u200e', '\u2800']) {
+    await assert.rejects(createGroup({ ...fields, description }), /description for the group/);
+  }
+  for (const memberLimit of [1, 2.5, 7, undefined]) {
+    await assert.rejects(createGroup({ ...fields, memberLimit }), /2 to 6/);
+  }
+  await assert.rejects(createGroup({ ...fields, name: 'x'.repeat(31) }), /30 characters/);
+  await assert.rejects(createGroup({ ...fields, description: 'x'.repeat(301) }), /300 characters/);
   globalThis.groupTestFetch = async (path, options) => {
     assert.equal(path, '/api/groups');
     assert.equal(options.method, 'POST');
@@ -34,6 +48,30 @@ test('creating a group skips whitespace-only names and descriptions before fetch
     return reply({ message: 'Created' }, 201);
   };
   await createGroup(fields);
+  globalThis.groupTestFetch = async (_, options) => {
+    assert.deepEqual(JSON.parse(options.body), { name: 'C++', type: 'general', description: 'جبر' });
+    return reply({ message: 'Created' }, 201);
+  };
+  await createGroup({ ...fields, type: 'general', name: '\u200b C++  ', description: ' جبر  ' });
+});
+
+test('a full team prevents new requests and approvals while keeping rejection available', async t => {
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
+  t.after(() => vite.close());
+  const { default: Actions } = await vite.ssrLoadModule('/components/groups/GroupActions.jsx');
+  const render = members => renderToStaticMarkup(createElement(Actions, {
+    group: { type: 'team', memberLimit: 3, _count: { members } },
+  }));
+  assert.match(render(3), /disabled.*Team full/);
+  assert.match(render(2), /Request to Join/);
+  assert.doesNotMatch(render(2), /disabled=/);
+  const { default: Requests } = await vite.ssrLoadModule('/components/groups/GroupJoinRequestsSection.jsx');
+  const panel = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Requests, {
+    groupId: 4, teamFull: true, joinRequests: { requests: [{ id: 9, userID: 8 }] },
+  })));
+  assert.match(panel, /This team is full/);
+  assert.match(panel, /<button[^>]*disabled=""[^>]*>Approve/);
+  assert.doesNotMatch(panel, /<button[^>]*disabled=""[^>]*>Reject/);
 });
 
 test('members and join requests use GET without a body and support profile fallbacks', async () => {
@@ -58,9 +96,11 @@ test('members and join requests use GET without a body and support profile fallb
 
 test('group cards read the signed-in user’s role by user ID from the member list', async () => {
   const { signal } = new AbortController();
+  let reads = 0;
   globalThis.groupTestFetch = async (path, options) => {
+    reads++;
     assert.equal(path, '/api/groups/7/members');
-    assert.equal(options.signal, signal);
+    assert.equal(options.signal.aborted, false);
     return reply({ ProfilesLoaded: false, data: [
       { id: 65, userID: 90, role: 'OWNER' },
       { id: 89, userID: 65, role: 'ADMIN' },
@@ -68,10 +108,11 @@ test('group cards read the signed-in user’s role by user ID from the member li
     ] });
   };
   for (const [userId, role] of [['90', 'OWNER'], [65, 'ADMIN'], [89, 'MEMBER'], [9, null]]) {
-    assert.equal(await api.getGroupMemberRole(7, userId, signal), role);
+    assert.equal(await api.readGroupRole(7, userId, signal), role);
   }
+  assert.equal(reads, 1);
   globalThis.groupTestFetch = async () => reply({ error: 'Unavailable' }, 500);
-  await assert.rejects(api.getGroupMemberRole(7, 90, signal), /Unavailable/);
+  await assert.rejects(api.readGroupRole(8, 90, signal), /Unavailable/);
 });
 
 test('promotion and demotion use membership row ID and the exact PATCH body', async () => {

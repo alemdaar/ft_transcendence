@@ -1,15 +1,21 @@
 import { studyFetch } from './studyFetch';
 import { apiErrorMessage } from '../utils/apiError.js';
+import { cleanText } from '../utils/textInput.js';
 
 async function request(id, action, { method = 'POST', body, signal } = {}) {
-  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw new Error('Invalid session ID.');
+  if (!/^[1-9]\d*$/.test(id) || Number(id) > 2147483647) throw new Error('Invalid session ID.');
   const response = await studyFetch(`/sessions/${id}/${action}`, {
     method, signal,
     headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok || data?.error) throw new Error(apiErrorMessage(data, 'Could not complete this session action.'));
+  if (!response.ok || data?.error) {
+    const error = new Error(apiErrorMessage(data, 'Could not complete this session action.'));
+    error.status = response.status;
+    if (response.status === 429) error.retryAfter = Number(response.headers.get("Retry-After"));
+    throw error;
+  }
   if (!data && response.status !== 204) throw new Error('Unexpected session response.');
   return data;
 }
@@ -31,7 +37,7 @@ export async function getSessionMessages(id, signal) {
 }
 
 export function sendSessionMessage(id, value) {
-  const msg = typeof value === 'string' ? value.trim() : '';
+  const msg = cleanText(value);
   if (!msg || msg.length > 500) throw new Error('Write a message between 1 and 500 characters.');
   return request(id, 'messages', { body: { msg } });
 }

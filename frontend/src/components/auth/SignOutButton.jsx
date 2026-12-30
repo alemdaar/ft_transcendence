@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import useAuth from "../../hooks/useAuth";
 import Button from "../ui/Button";
 
 export default function SignOutButton({ compact = false, onSignedOut, className }) {
   const { signOut } = useAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -14,6 +16,7 @@ export default function SignOutButton({ compact = false, onSignedOut, className 
     try {
       await signOut();
       onSignedOut?.();
+      navigate("/login", { replace: true });
     } catch (error) {
       setError(error.message);
     } finally {

@@ -1,54 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import ActionMenu from "../ui/ActionMenu";
 import { Link, useLocation } from "react-router-dom";
-import { Ellipsis, MessagesSquare, Pencil, Trash2 } from "lucide-react";
+import { MessagesSquare, Pencil, Trash2 } from "lucide-react";
 import Button from "../ui/Button";
 
 export function RequestManagementMenu({ request, name, onEdit, onDelete }) {
-  const menu = useRef(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    function closeOutside(event) {
-      const details = menu.current;
-      if (details && !details.contains(event.target)) details.open = false;
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
-  }, [open]);
-
-  function closeMenu() {
-    menu.current.open = false;
-    menu.current.querySelector("summary").focus();
-  }
-
   return (
-    <details
-      ref={menu}
+    <ActionMenu
+      label={`Actions for ${request.topic}`}
       name={name}
-      className="relative"
-      onToggle={event => setOpen(event.currentTarget.open)}
-      onKeyDown={event => {
-        if (event.key === "Escape" && menu.current.open) closeMenu();
-      }}
-      onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          event.currentTarget.open = false;
-        }
-      }}
+      width="w-36"
+      iconSize={19}
+      triggerClass="grid size-10 place-items-center rounded-lg text-muted hover:bg-soft focus-visible:outline-2 focus-visible:outline-highlight"
     >
-      <summary aria-label={`Actions for ${request.topic}`} className="grid size-10 cursor-pointer list-none place-items-center rounded-lg text-muted hover:bg-soft focus-visible:outline-2 focus-visible:outline-highlight [&::-webkit-details-marker]:hidden">
-        <Ellipsis size={19} aria-hidden="true" />
-      </summary>
-      <div className="absolute end-0 top-full z-10 mt-1 w-36 rounded-xl border border-line bg-surface p-1 shadow-lg">
-        <Button variant="ghost" className="w-full justify-start" onClick={() => { closeMenu(); onEdit(request); }}>
-          <Pencil size={15} aria-hidden="true" /> Edit
-        </Button>
-        <Button variant="ghost" className="w-full justify-start text-danger" onClick={() => { closeMenu(); onDelete(request); }}>
-          <Trash2 size={15} aria-hidden="true" /> Delete
-        </Button>
-      </div>
-    </details>
+      <Button variant="ghost" className="w-full justify-start" onClick={() => onEdit(request)}>
+        <Pencil size={15} aria-hidden="true" /> Edit
+      </Button>
+      <Button variant="ghost" className="w-full justify-start text-danger" onClick={() => onDelete(request)}>
+        <Trash2 size={15} aria-hidden="true" /> Delete
+      </Button>
+    </ActionMenu>
   );
 }
 

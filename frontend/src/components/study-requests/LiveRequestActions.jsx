@@ -10,11 +10,20 @@ export default function LiveRequestActions({ request, onDetails, onClaimed }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
+
+  function openClaimSession(sessionId, status) {
+    onClaimed(request.id);
+    if (Number.isSafeInteger(sessionId) && sessionId > 0) {
+      navigate("/sessions/" + sessionId, {
+        state: { studyRequestsSearch: `?tab=activity&scope=iclaimed&status=${status}` },
+      });
+    }
+  }
   function proposed(sessionId) {
     setShowMeetup(false);
-    onClaimed(request.id);
-    navigate("/sessions/" + sessionId, { state: { studyRequestsSearch: "?tab=activity&scope=iclaimed&status=pending" } });
+    openClaimSession(sessionId, "pending");
   }
+
   async function claim() {
     if (loading) return;
     if (request.mode === "insite") {
@@ -24,8 +33,8 @@ export default function LiveRequestActions({ request, onDetails, onClaimed }) {
     setLoading(true);
     setError("");
     try {
-      await claimRequest(request.id);
-      onClaimed(request.id);
+      const data = await claimRequest(request.id);
+      openClaimSession(data?.session_id, "claimed");
     } catch (error) {
       setError(error.message);
     } finally {

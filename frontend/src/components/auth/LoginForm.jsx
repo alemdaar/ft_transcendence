@@ -1,10 +1,11 @@
-import useAuth from "../../hooks/useAuth";
-import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import hideIcon from "../../assets/hide.svg";
-import showIcon from "../../assets/show.svg";
+import { useLocation, useNavigate } from "react-router-dom";
+import useAuth from "../../hooks/useAuth";
+import useFieldErrors from "../../hooks/useFieldErrors";
+import { currentPasswordError, emailError } from "../../utils/accountInput";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
+import PasswordToggle from "./PasswordToggle";
 
 export default function LoginForm() {
   const [email, setEmail] = useState("");
@@ -13,39 +14,35 @@ export default function LoginForm() {
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [showPassword, setShowPassword] = useState(false);
+  const fields = useFieldErrors({ email: emailError(email) });
 
-  const handleChange = (e) => setEmail(e.target.value);
-  const handlePass = (e) => setPassword(e.target.value);
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  async function handleSubmit(event) {
+    event.preventDefault();
     if (loading) return;
     setError("");
-    if (!email && !password) {
-      setError("Please enter email and password");
-      return;
-    }
-    if (!email.includes("@")) {
-      setError("Please include '@' in email Address");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password should contain at least 8 characters");
+    if (!fields.validate(event.currentTarget)) return;
+    const problem = currentPasswordError(password);
+    if (problem || password.length < 8) {
+      setError(problem || "Password should contain at least 8 characters.");
+      event.currentTarget.elements.password.focus();
       return;
     }
     setLoading(true);
     try {
-      await signIn(email.trim().toLowerCase(), password);
-      navigate("/", { replace: true });
+      await signIn(email, password);
+      const from = state?.from;
+      navigate(typeof from === "string" && /^\/(?![\\/])/.test(from) ? from : "/", { replace: true });
     } catch (error) {
       setError(error.message || "Unable to sign in.");
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" aria-describedby={error ? 'sign-in-error' : undefined}>
+    <form onSubmit={handleSubmit} onBlur={fields.onBlur} onInput={() => setError("")} className="space-y-4" aria-describedby={error ? 'sign-in-error' : undefined}>
       {error && (
         <p id="sign-in-error" role="alert" className="mb-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm text-danger">
           {error}
@@ -58,11 +55,14 @@ export default function LoginForm() {
         name="email"
         type="email"
         autoComplete="username"
+        maxLength={254}
         required
         placeholder="Enter your email"
         value={email}
-        onChange={handleChange}
-        className="w-full "
+        disabled={loading}
+        error={fields.errorFor("email")}
+        onChange={event => setEmail(event.target.value)}
+        className="w-full"
       />
       <div className="grid gap-y-4">
         <div className="col-start-1 row-start-1">
@@ -74,29 +74,18 @@ export default function LoginForm() {
             autoComplete="current-password"
             required
             minLength={8}
+            maxLength={128}
             placeholder="Password"
             value={password}
-            onChange={handlePass}
+            disabled={loading}
+            onChange={event => setPassword(event.target.value)}
             className="pe-12"
           />
         </div>
         <Button type="submit" disabled={loading} className="col-start-1 row-start-2 w-full">
           {loading ? "Signing in..." : "Sign in"}
         </Button>
-        <button
-          type="button"
-          aria-label={showPassword ? "Hide password" : "Show password"}
-          aria-controls="login-password"
-          aria-pressed={showPassword}
-          onClick={() => setShowPassword(value => !value)}
-          className="z-10 col-start-1 row-start-1 mb-2 me-3 self-end justify-self-end rounded-lg p-1 text-muted transition hover:bg-soft"
-        >
-          <img
-            src={showPassword ? hideIcon : showIcon}
-            alt=""
-            className="h-5 w-5 opacity-70 hover:opacity-100 dark:brightness-0 dark:invert dark:opacity-90"
-          />
-        </button>
+        <PasswordToggle inputId="login-password" visible={showPassword} onChange={setShowPassword} disabled={loading} />
       </div>
     </form>
   );

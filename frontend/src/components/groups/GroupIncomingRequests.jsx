@@ -77,17 +77,21 @@ function IncomingRequestsList({ userId, onCountChange }) {
       {requests.length > 0 && (
         <ul className="divide-y divide-line border-t border-line">
           {requests.slice(start, start + pageSize).map((request) => (
-            <li key={`${request.group.id}:${request.id}`}>
+            <li key={`${request.group.id}:${request.id}`} className="flex flex-wrap items-center justify-between gap-3 px-2 py-3">
+              <GroupPerson
+                profile={request.profile}
+                profileLink={{ to: `/profile/${request.userID}`, state: { groupRequestsSearch: search } }}
+                date={request.requestedAt}
+                dateLabel="Requested"
+                showAvatar
+              />
               <Link
                 to={`/groups/${request.group.id}?tab=requests#join-request-${request.id}`}
                 state={{ groupsSearch: search }}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-2 py-3 hover:bg-soft focus-visible:outline-2 focus-visible:outline-highlight"
+                className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-highlight hover:bg-soft"
               >
-                <GroupPerson profile={request.profile} date={request.requestedAt} dateLabel="Requested" />
-                <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-highlight">
-                  <span dir="auto" className="truncate">{request.group.name}</span>
-                  <ArrowUpRight size={16} className="shrink-0" aria-hidden="true" />
-                </span>
+                <span dir="auto" className="truncate">{request.group.name}</span>
+                <ArrowUpRight size={16} className="shrink-0" aria-hidden="true" />
               </Link>
             </li>
           ))}

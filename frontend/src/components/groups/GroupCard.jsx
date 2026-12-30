@@ -4,7 +4,7 @@ import GroupActions from "./GroupActions";
 import { GroupCampusBadge, GroupRoleBadge, GroupTypeBadge } from "./GroupBadges";
 import { ArrowUpRight, Users } from "lucide-react";
 import useAuth from "../../hooks/useAuth";
-import { getGroupMemberRole } from "../../services/groupPeople";
+import { readGroupRole } from "../../services/groupPeople";
 import CardDescription from "../ui/CardDescription";
 
 function MyGroupRole({ groupId }) {
@@ -19,7 +19,7 @@ function MyGroupRole({ groupId }) {
     async function loadRole() {
       let role = null;
       try {
-        role = await getGroupMemberRole(groupId, userId, controller.signal);
+        role = await readGroupRole(groupId, userId, controller.signal);
       } catch {
         // The card remains available when the membership request fails.
       }

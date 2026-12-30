@@ -1,6 +1,8 @@
 import { apiErrorMessage } from "../utils/apiError.js";
 import { sortStudyRequests } from "../utils/studyRequestOrder.js";
 import { studyFetch } from "./studyFetch";
+import { validateMeetup, validateRequestText } from "../utils/requestText.js";
+
 export async function getStudyRequests(signal) {
   const response = await studyFetch("/peer-request", {
     method: "GET",
@@ -25,16 +27,14 @@ export async function getStudyRequests(signal) {
 }
 
 export async function createStudyRequest({ topic, mode, description }) {
-  const cleanTopic = topic.trim();
-  const cleanDescription = description.trim();
-  if (cleanTopic.length < 5) throw new Error("Enter a topic with at least 5 characters.");
-  if (cleanDescription.length < 10) throw new Error("Enter a description with at least 10 characters.");
+  const text = validateRequestText({ topic, description });
+  if (mode !== "online" && mode !== "insite") throw new Error("Choose a study mode.");
 
   const response = await studyFetch("/peer-request", {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ topic: cleanTopic, mode, description: cleanDescription }),
+    body: JSON.stringify({ ...text, mode }),
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
@@ -46,12 +46,13 @@ export async function createStudyRequest({ topic, mode, description }) {
 }
 
 export async function claimRequest(id, meetup) {
+  const proposal = meetup ? validateMeetup(meetup) : null;
   const response = await studyFetch("/peer-request/" + id + "/claim", {
     method: "POST",
-    ...(meetup
+    ...(proposal
       ? {
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(meetup),
+          body: JSON.stringify(proposal),
         }
       : {}),
   });

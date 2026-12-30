@@ -47,7 +47,7 @@ export default function SessionActions({ request, userId, onUpdated }) {
           "helper_on_way",
           "helper_arrived",
         ]) {
-          if (typeof meetup?.[key] === "boolean") flags[key] = meetup[key];
+          if (meetup?.[key] === true) flags[key] = true;
         }
         onUpdated((previous) => ({
           ...previous,
