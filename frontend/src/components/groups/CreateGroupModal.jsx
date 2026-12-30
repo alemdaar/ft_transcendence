@@ -1,4 +1,6 @@
 import { useState } from "react";
+import useFormSubmit from "../../hooks/useFormSubmit";
+import { validateGroup } from "../../utils/groupForm";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import Modal from "../ui/Modal";
@@ -9,40 +11,23 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
   const [type, setType] = useState("general");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [memberLimit, setMemberLimit] = useState(2);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (loading) return;
-    setError("");
-    if (
-      type === "team" &&
-      (!Number.isInteger(memberLimit) || memberLimit < 2 || memberLimit > 6)
-    ) {
-      setError("A team must have between 2 and 6 members.");
-      return;
-    }
-    setLoading(true);
-    try {
-      const group = { name, type, description };
-      if (type === "team") group.memberLimit = memberLimit;
+  const [memberLimit, setMemberLimit] = useState("2");
+  const group = { name, description, type, memberLimit: Number(memberLimit) };
+  const { errorFor, loading, error, formProps, clearErrors } = useFormSubmit(
+    validateGroup(group).errors,
+    async () => {
       await createGroup(group);
       setName("");
       setDescription("");
-      setMemberLimit(2);
+      setMemberLimit("2");
+      setType("general");
       onClose();
       onCreated();
-    } catch (error) {
-      setError(error.message || "Could not create group.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+  );
 
   function close() {
-    setError("");
+    clearErrors();
     onClose();
   }
 
@@ -54,7 +39,7 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
       title="Create a group"
       description="Start a community or build your project team."
     >
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form {...formProps} className="space-y-5">
         {error && (
           <p
             role="alert"
@@ -68,6 +53,9 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
           <Input
             label="Group name"
             id="group-name"
+            name="name"
+            dir="auto"
+            error={errorFor("name")}
             value={name}
             onChange={(event) => setName(event.target.value)}
             minLength={3}
@@ -78,6 +66,10 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
           <Input
             label="Description"
             id="group-description"
+            name="description"
+            dir="auto"
+            error={errorFor("description")}
+            maxLength={300}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="What is this group about?"
@@ -87,12 +79,15 @@ export default function CreateGroupModal({ open, onClose, onCreated }) {
             <Input
               label="Member limit"
               id="group-limit"
+              name="memberLimit"
+              error={errorFor("memberLimit")}
               type="number"
+              inputMode="numeric"
               min={2}
               max={6}
               step={1}
               value={memberLimit}
-              onChange={(event) => setMemberLimit(Number(event.target.value))}
+              onChange={(event) => setMemberLimit(event.target.value)}
               required
             />
           )}

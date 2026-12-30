@@ -312,6 +312,10 @@
     outline-offset: -2px;
     box-shadow: none;
   }
+  .input[aria-invalid="true"] {
+    --tw-ring-color: var(--danger);
+    outline-color: var(--danger);
+  }
   .radio-option {
     @apply flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-semibold peer-checked:border-current peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-highlight;
   }
@@ -376,6 +380,9 @@
 }
 .filter-input:focus {
   border-color: var(--highlight);
+}
+.filter-input[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
   .filter-input {

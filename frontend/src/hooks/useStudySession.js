@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { getSession } from "../services/requestActivity";
+import { pollSession } from "../utils/sessionPolling";
+
+const arrivalFields = ["asker_on_way", "asker_arrived", "helper_on_way", "helper_arrived"];
 
 export default function useStudySession(id) {
   const [state, setState] = useState({ data: null, loading: true, error: "" });
@@ -25,35 +28,27 @@ export default function useStudySession(id) {
   }, [id, revision]);
   useEffect(() => {
     if (!waitingForArrival) return;
-    const controller = new AbortController();
-    let timer;
-    async function refreshArrival() {
-      try {
-        if (!document.hidden) {
-          const { succes: latest } = await getSession(id, controller.signal);
-          if (!controller.signal.aborted && latest.meetup) {
-            setState(previous => {
-              const current = previous.data?.succes;
-              if (!current?.meetup || current.status !== "claimed") return previous;
-              const meetup = { ...current.meetup };
-              for (const key of ["asker_on_way", "asker_arrived", "helper_on_way", "helper_arrived"]) {
-                if (latest.meetup[key] === true) meetup[key] = true;
-              }
-              return { ...previous, data: { ...previous.data, succes: { ...current, meetup } } };
-            });
-          }
-        }
-      } catch {
-        // Keep the current meetup visible and retry on the next check.
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(refreshArrival, 5000);
+    let lastFlags = "";
+    return pollSession(async signal => {
+      const { succes: latest } = await getSession(id, signal);
+      if (signal.aborted || !latest.meetup) return false;
+      const arrived = arrivalFields.filter(key => latest.meetup[key] === true);
+      const flags = arrived.join(",");
+      if (flags === lastFlags) return false;
+      lastFlags = flags;
+      setState(previous => {
+        const current = previous.data?.succes;
+        if (!current?.meetup || current.status !== "claimed") return previous;
+        const meetup = { ...current.meetup };
+        for (const key of arrived) meetup[key] = true;
+        return { ...previous, data: { ...previous.data, succes: { ...current, meetup } } };
+      });
+      return true;
+    }, (error, stopped) => {
+      if (stopped) {
+        setState({ data: null, loading: false, error: error.message });
       }
-    }
-    timer = setTimeout(refreshArrival, 5000);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
+    });
   }, [id, waitingForArrival]);
   function updateRequest(update) {
     setState((previous) =>

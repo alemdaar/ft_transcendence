@@ -1,3 +1,5 @@
+import { fetchApi } from "../utils/apiError.js";
+
 let accessToken = null;
 let expiresAt = 0;
 let pending = null;
@@ -19,7 +21,7 @@ export async function getAccessToken() {
   if (pending) return pending;
   const currentGeneration = generation;
   const request = (async () => {
-    const response = await fetch("/auth/token", {
+    const response = await fetchApi("/auth/token", {
       method: "POST",
       credentials: "include",
       headers: { Accept: "application/json" },

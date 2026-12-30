@@ -4,6 +4,7 @@ import PasswordRecoveryLayout from "../components/auth/PasswordRecoveryLayout";
 import Button from "../components/ui/Button";
 import Input from "../components/ui/Input";
 import useAuth from "../hooks/useAuth";
+import { newPasswordError } from "../utils/accountInput";
 
 export default function ResetPassword() {
   const [params] = useSearchParams();
@@ -19,12 +20,9 @@ export default function ResetPassword() {
     event.preventDefault();
     if (busy || !validLink) return;
     const { password, confirmpassword } = Object.fromEntries(new FormData(event.currentTarget));
-    if (password.length < 8 || password.length > 128) {
-      setError("Enter a password with 8–128 characters.");
-      return;
-    }
-    if (password !== confirmpassword) {
-      setError("Passwords do not match.");
+    const problem = newPasswordError(password, confirmpassword);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -45,8 +43,8 @@ export default function ResetPassword() {
 
   return (
     <PasswordRecoveryLayout title="Reset password">
-      {validLink ? (
-        <form onSubmit={submit} className="space-y-4">
+      {validLink && rejectedToken !== token ? (
+        <form onSubmit={submit} onInput={() => setError("")} className="space-y-4">
           <fieldset disabled={busy} className="space-y-4">
             <Input label="New password" name="password" type="password" passwordToggle autoComplete="new-password" minLength={8} maxLength={128} required />
             <Input label="Confirm new password" name="confirmpassword" type="password" passwordToggle autoComplete="new-password" maxLength={128} required />
@@ -57,7 +55,7 @@ export default function ResetPassword() {
           </div>
         </form>
       ) : (
-        <p role="alert" className="text-sm text-danger">This password reset link is invalid.</p>
+        <p role="alert" className="text-sm text-danger">This password reset link is invalid or has expired.</p>
       )}
       {(!validLink || rejectedToken === token) && (
         <Link to="/forgot-password" className="block text-sm font-semibold text-highlight hover:underline">

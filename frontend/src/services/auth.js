@@ -1,39 +1,35 @@
 import { clearAccessToken } from "./accessToken";
+import { apiErrorMessage, fetchApi } from "../utils/apiError.js";
+import { clearUserReads } from "./readCache";
+
+function clearSession() {
+  clearAccessToken();
+  clearUserReads();
+}
 
 async function authRequest(
   path,
   { body, signal, method = body === undefined ? "GET" : "POST" } = {},
 ) {
   const multipart = body instanceof FormData;
-  let response;
-  try {
-    response = await fetch("/auth/" + path, {
-      method,
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-        ...(body === undefined || multipart
-          ? {}
-          : { "Content-Type": "application/json" }),
-      },
-      ...(body === undefined
-        ? {}
-        : { body: multipart ? body : JSON.stringify(body) }),
-      signal,
-    });
-  } catch (error) {
-    if (error.name === "AbortError") throw error;
-    throw new Error("Cannot connect to the server. Please try again.", {
-      cause: error,
-    });
+  if (signal) {
+    await Promise.resolve();
+    signal.throwIfAborted();
   }
+  const response = await fetchApi("/auth/" + path, {
+    method,
+    credentials: "include",
+    signal,
+    headers: {
+      Accept: "application/json",
+      ...(body === undefined || multipart ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
+  });
   const data = await response.json().catch(() => null);
+  signal?.throwIfAborted();
   if (!response.ok) {
-    const message =
-      data?.details?.[0]?.message ||
-      data?.error ||
-      data?.message ||
-      "Authentication request failed.";
+    const message = data?.details?.[0]?.message || apiErrorMessage(data, "Authentication request failed.");
     const error = new Error(message);
     error.status = response.status;
     error.retryAfter =
@@ -52,24 +48,24 @@ export async function getCurrentUser(signal) {
     return user;
   } catch (error) {
     if (error.status === 401) {
-      clearAccessToken();
+      clearSession();
       return null;
     }
     throw error;
   }
 }
 export async function login(email, password) {
-  clearAccessToken();
+  clearSession();
   return authRequest("login", { body: { email, password } });
 }
 export async function logout() {
   try {
     const data = await authRequest("logout", { method: "POST" });
-    clearAccessToken();
+    clearSession();
     return data;
   } catch (error) {
     if (error.status !== 401) throw error;
-    clearAccessToken();
+    clearSession();
   }
 }
 export const register = (data) => authRequest("register", { body: data });
@@ -83,7 +79,7 @@ export const updateProfile = (fields) =>
 
 export async function changePassword(fields) {
   await authRequest("change-password", { body: fields });
-  clearAccessToken();
+  clearSession();
 }
 
 export const forgotPassword = (email) =>
@@ -91,7 +87,7 @@ export const forgotPassword = (email) =>
 
 export async function resetPassword(fields) {
   await authRequest("reset-password", { body: fields });
-  clearAccessToken();
+  clearSession();
 }
 
 export function uploadAvatar(file) {

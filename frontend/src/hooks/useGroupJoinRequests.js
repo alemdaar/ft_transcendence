@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getGroupJoinRequests } from '../services/groupPeople';
+import { readGroupJoinRequests } from '../services/groupPeople';
 
 export default function useGroupJoinRequests(id) {
   const [state, setState] = useState({ requests: [], loading: true, error: '' });
@@ -11,7 +11,7 @@ export default function useGroupJoinRequests(id) {
     async function load() {
       setState(previous => ({ ...previous, loading: true, error: '' }));
       try {
-        const result = await getGroupJoinRequests(id, controller.signal);
+        const result = await readGroupJoinRequests(id, controller.signal, revision > 0);
         if (!controller.signal.aborted) setState({ requests: result.data, loading: false, error: '' });
       } catch (error) {
         if (!controller.signal.aborted) setState(previous => ({ ...previous, loading: false, error: error.message }));

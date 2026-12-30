@@ -8,7 +8,8 @@ import SectionTabs from "../components/ui/SectionTabs";
 import FriendRequestAction from "../components/friends/FriendRequestAction";
 import useAuth from "../hooks/useAuth";
 import { searchUsers } from "../services/profile";
-import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, getFriendLists, sendFriendRequest } from "../services/friends";
+import { isSearchable, limitSearch, maxSearchWords, maxSearchLength, normalizeSearch } from "../utils/search";
+import { acceptFriendRequest, cancelFriendRequest, declineFriendRequest, getFriends, getFriendLists, sendFriendRequest } from "../services/friends";
 
 const friendTabs = [
   { value: "friends", label: "My Friends", icon: Users },
@@ -58,7 +59,7 @@ function SearchResults({ query, friendsSearch, lists, busy, onSend }) {
             </div>
             <ArrowUpRight size={17} className="hidden shrink-0 text-muted sm:block" aria-hidden="true" />
           </Link>
-          <FriendRequestAction userId={user.id} lists={lists} busy={busy} onSend={onSend} />
+          <FriendRequestAction userId={user.id} lists={lists} busy={busy} onSend={() => onSend(user)} />
         </li>
       ))}
     </ul>
@@ -70,18 +71,26 @@ function UserSearchForm({ query, onSearch, onClear }) {
   const input = useRef(null);
 
   useEffect(() => {
-    input.current.value = query;
+    if (query) input.current.value = query;
   }, [query]);
 
   function submit(event) {
     event.preventDefault();
-    const next = new FormData(event.currentTarget).get("q").trim();
-    if (next.length < 2 || next.length > 80) {
-      setError("Enter 2–80 characters to search.");
+    const next = normalizeSearch(input.current.value);
+    if (!isSearchable(next)) {
+      setError("Enter at least 2 characters, excluding spaces.");
+      input.current.focus();
       return;
     }
     setError("");
-    onSearch(next);
+    if (next !== query) onSearch(next);
+  }
+
+  function edit(field) {
+    const next = limitSearch(field.value);
+    if (next !== field.value) field.value = next;
+    setError("");
+    if (next.trim() !== query) onClear();
   }
 
   return (
@@ -93,14 +102,15 @@ function UserSearchForm({ query, onSearch, onClear }) {
           aria-label="Search users"
           name="q"
           type="search"
+          enterKeyHint="search"
           defaultValue={query}
-          maxLength={80}
+          title={`Up to ${maxSearchWords} words and ${maxSearchLength} characters.`}
           placeholder="Search by username or display name"
           error={error}
           className="filter-input min-h-11 ps-10"
+          onCompositionEnd={event => edit(event.currentTarget)}
           onChange={event => {
-            setError("");
-            if (!event.target.value.trim()) onClear();
+            if (!event.nativeEvent.isComposing) edit(event.currentTarget);
           }}
         />
       </div>
@@ -145,7 +155,7 @@ export default function Friends() {
   const tabsId = useId();
   const view = params.get("view");
   const tab = friendTabs.find(item => item.value === view) ?? friendTabs[0];
-  const query = params.get("q")?.trim() ?? "";
+  const query = limitSearch(params.get("q")).trim();
   const [lists, setLists] = useState(null);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -156,21 +166,57 @@ export default function Friends() {
 
   useEffect(() => {
     if (!socket) return;
-    const refresh = () => setRevision(value => value + 1);
-    socket.on("presence:changed", refresh);
-    socket.on("connect", refresh);
-    socket.on("friendship:removed", refresh);
+    let timer;
+    let controller;
+    let disconnected = false;
+    // B1 only sends the user ID. Batch bursts and refresh just the accepted list.
+    function presenceChanged() {
+      if (timer) return;
+      timer = setTimeout(async () => {
+        timer = null;
+        controller?.abort();
+        const current = new AbortController();
+        controller = current;
+        try {
+          const friends = await getFriends(current.signal);
+          if (!current.signal.aborted) setLists(previous => previous && { ...previous, friends });
+        } catch {
+          // Keep the last known presence until the next event or reconnect.
+        }
+      }, 500);
+    }
+    function removed({ friendshipId }) {
+      setLists(previous => previous && {
+        ...previous,
+        friends: previous.friends.filter(row => row.friendshipId !== friendshipId),
+      });
+    }
+    function disconnect() { disconnected = true; }
+    function reconnect() {
+      if (disconnected) setRevision(value => value + 1);
+      disconnected = false;
+    }
+    socket.on("presence:changed", presenceChanged);
+    socket.on("disconnect", disconnect);
+    socket.on("connect", reconnect);
+    socket.on("friendship:removed", removed);
     return () => {
-      socket.off("presence:changed", refresh);
-      socket.off("connect", refresh);
-      socket.off("friendship:removed", refresh);
+      clearTimeout(timer);
+      controller?.abort();
+      socket.off("presence:changed", presenceChanged);
+      socket.off("disconnect", disconnect);
+      socket.off("connect", reconnect);
+      socket.off("friendship:removed", removed);
     };
-  }, [socket]);
+  }, [socket, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
     getFriendLists(controller.signal).then(data => {
-      if (!controller.signal.aborted) setLists(data);
+      if (!controller.signal.aborted) {
+        setLists(data);
+        setLoadError("");
+      }
     }).catch(error => {
       if (!controller.signal.aborted) setLoadError(error.message);
     }).finally(() => {
@@ -185,19 +231,38 @@ export default function Friends() {
     setRevision(value => value + 1);
   }
 
-  async function mutate(action) {
+  async function mutate(action, update) {
     if (busy || loading) return;
     setBusy(true);
     setActionError("");
     try {
-      await action();
-      reload();
+      const result = await action();
+      if (update) setLists(current => update(current, result));
+      else reload();
     } catch (error) {
       setActionError(error.message);
       if (error.status === 404 || error.status === 409) reload();
     } finally {
       setBusy(false);
     }
+  }
+
+  function sendRequest(receiver) {
+    return mutate(() => sendFriendRequest(receiver.id), (current, { friendship }) => ({
+      ...current,
+      outgoing: [
+        { id: friendship.id, createdAt: friendship.createdAt, receiver },
+        ...current.outgoing.filter(row => row.id !== friendship.id),
+      ],
+    }));
+  }
+
+  function dismissRequest(id, direction) {
+    const action = direction === "incoming" ? declineFriendRequest : cancelFriendRequest;
+    return mutate(() => action(id), current => ({
+      ...current,
+      [direction]: current[direction].filter(row => row.id !== id),
+    }));
   }
 
   const actionsDisabled = busy || loading || Boolean(loadError);
@@ -229,8 +294,8 @@ export default function Friends() {
         {tab.value === "friends" && (
           <>
             <UserSearchForm query={query} onSearch={q => setParams({ q })} onClear={clearSearch} />
-            {query.length >= 2 && query.length <= 80 && (
-              <SearchResults key={`results-${query}`} query={query} friendsSearch={search} lists={lists} busy={actionsDisabled} onSend={id => mutate(() => sendFriendRequest(id))} />
+            {isSearchable(query) && (
+              <SearchResults key={`results-${query}`} query={query} friendsSearch={search} lists={lists} busy={actionsDisabled} onSend={sendRequest} />
             )}
           </>
         )}
@@ -246,7 +311,7 @@ export default function Friends() {
           <FriendList label={tab.label} icon={tab.icon} empty="No incoming requests." friendsSearch={search} rows={lists.incoming.map(row => ({ id: row.id, user: row.sender }))}>
             {id => (
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" disabled={actionsDisabled} onClick={() => mutate(() => declineFriendRequest(id))}>Decline</Button>
+                <Button variant="secondary" disabled={actionsDisabled} onClick={() => dismissRequest(id, "incoming")}>Decline</Button>
                 <Button disabled={actionsDisabled} onClick={() => mutate(() => acceptFriendRequest(id))}>Accept</Button>
               </div>
             )}
@@ -254,7 +319,7 @@ export default function Friends() {
         )}
         {lists && tab.value === "outgoing" && (
           <FriendList label={tab.label} icon={tab.icon} empty="No outgoing requests." friendsSearch={search} rows={lists.outgoing.map(row => ({ id: row.id, user: row.receiver }))}>
-            {id => <Button variant="secondary" disabled={actionsDisabled} onClick={() => mutate(() => cancelFriendRequest(id))}>Cancel request</Button>}
+            {id => <Button variant="secondary" disabled={actionsDisabled} onClick={() => dismissRequest(id, "outgoing")}>Cancel request</Button>}
           </FriendList>
         )}
         {lists && tab.value === "friends" && (

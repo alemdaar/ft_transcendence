@@ -4,7 +4,9 @@ import { Link, useOutletContext } from "react-router-dom";
 import UserIdentity from "../components/auth/UserIdentity";
 import Button from "../components/ui/Button";
 import useAuth from "../hooks/useAuth";
+import useStudyProgress from "../hooks/useStudyProgress";
 import { getLeaderboard } from "../services/leaderboard";
+import { progressReads } from "../services/readCache";
 
 const formatNumber = new Intl.NumberFormat();
 const rankStyles = {
@@ -93,7 +95,8 @@ function Podium({ helpers }) {
   );
 }
 
-function CurrentRank({ user, rank, progress }) {
+function CurrentRank({ user, rank }) {
+  const { progress } = useStudyProgress(rank?.totalXp == null || rank?.level == null ? user.id : undefined);
   const xp = rank?.totalXp ?? progress?.totalXp;
   const level = rank?.level ?? progress?.currLvl.level;
   let message = "Help another student to earn XP.";
@@ -166,14 +169,14 @@ function Rankings({ helpers, userId }) {
 
 export default function Leaderboard() {
   const { user } = useAuth();
-  const { headerControls, studyProgress } = useOutletContext() ?? {};
+  const { headerControls } = useOutletContext() ?? {};
   const [helpers, setHelpers] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    getLeaderboard(controller.signal)
+    progressReads.read("leaderboard", controller.signal, getLeaderboard)
       .then(entries => {
         if (!controller.signal.aborted) setHelpers(entries);
       })
@@ -230,7 +233,7 @@ export default function Leaderboard() {
               <h2 className="font-bold">No helpers ranked yet.</h2>
             </div>
           )}
-          {!currentUserOnPodium && <CurrentRank key={user.id} user={user} rank={currentRank} progress={studyProgress?.progress} />}
+          {!currentUserOnPodium && <CurrentRank key={user.id} user={user} rank={currentRank} />}
           {rest.length > 0 && <Rankings helpers={rest} userId={user.id} />}
         </>
       )}

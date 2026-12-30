@@ -26,7 +26,7 @@ export default function Home() {
         </div>
       </div>
       <HomePartnerHero />
-      <HomeOverview key={user.id} userId={user.id} overview={homeOverview} studyProgress={studyProgress} />
+      <HomeOverview key={user.id} overview={homeOverview} studyProgress={studyProgress} />
       <CreateStudyRequestModal
         open={showForm}
         onClose={() => setShowForm(false)}

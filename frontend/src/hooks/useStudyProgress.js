@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getUserProgress } from "../services/profile";
+import { progressReads } from "../services/readCache";
 
 export default function useStudyProgress(userId, refreshKey) {
   const [result, setResult] = useState(null);
@@ -8,7 +9,7 @@ export default function useStudyProgress(userId, refreshKey) {
   useEffect(() => {
     if (userId == null) return;
     const controller = new AbortController();
-    getUserProgress(userId, controller.signal)
+    progressReads.read(userId, controller.signal, signal => getUserProgress(userId, signal))
       .then(progress => {
         if (!controller.signal.aborted) setResult({ userId, progress });
       })

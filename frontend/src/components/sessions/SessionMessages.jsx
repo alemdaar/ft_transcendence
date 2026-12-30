@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { MessageSquare, RefreshCw } from "lucide-react";
 import Button from "../ui/Button";
 import ChatComposer from "../chat/ChatComposer";
@@ -8,26 +8,21 @@ import useSessionMessages from "../../hooks/useSessionMessages";
 import { sendSessionMessage } from "../../services/studySessions";
 
 export default function SessionMessages({ request, profiles, userId }) {
-  const { messages, loading, error, reload } = useSessionMessages(request.session_id);
+  const { messages, loading, error, reload, sent } = useSessionMessages(request.session_id);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const locked = useRef(false);
 
-  async function submit(event) {
-    event.preventDefault();
-    if (locked.current || !draft.trim()) return;
-    locked.current = true;
+  async function submit(content) {
     setSending(true);
     setSendError("");
     try {
-      await sendSessionMessage(request.session_id, draft);
+      const result = await sendSessionMessage(request.session_id, content);
       setDraft("");
-      reload();
+      sent(result?.succes);
     } catch (error) {
       setSendError(error.message);
     } finally {
-      locked.current = false;
       setSending(false);
     }
   }
@@ -101,7 +96,7 @@ export default function SessionMessages({ request, profiles, userId }) {
             setDraft(value);
             setSendError("");
           }}
-          onSubmit={submit}
+          onSend={submit}
         />
         {sendError && (
           <p role="alert" className="text-sm text-danger">

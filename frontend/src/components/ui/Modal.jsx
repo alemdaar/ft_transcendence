@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export default function Modal({ open, onClose, title, description, busy = false, children }) {
@@ -6,15 +6,18 @@ export default function Modal({ open, onClose, title, description, busy = false,
   const titleId = useId();
   const descriptionId = useId();
 
-  useEffect(() => {
-    if (!open) {
-      dialog.current?.close();
-      return;
-    }
+  useLayoutEffect(() => {
+    if (!open) return;
+    const element = dialog.current;
     const previousOverflow = document.body.style.overflow;
-    dialog.current?.showModal();
+    element.showModal();
+    element.scrollTop = 0;
+    element.querySelector('form input:not([type]), form input[type="text"], form textarea')?.focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = previousOverflow; };
+    return () => {
+      element.close();
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open]);
 
   function close() {

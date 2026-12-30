@@ -60,12 +60,13 @@ export default function Layout({ themeButton }) {
   const hasDashboardSidebar = isDashboard || isGroups || isStudyRequests;
   const isWideWorkspace = isGroups || isStudyRequests || isFriends || isLeaderboard;
   const { user } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const homeOverview = useHomeOverview(isHome ? user?.id : undefined);
-  const sidebarGroups = useSidebarGroups(hasDashboardSidebar ? user?.id : undefined, pathname);
-  const studyProgress = useStudyProgress(user?.id, pathname);
+  const sidebarGroups = useSidebarGroups(hasDashboardSidebar ? user?.id : undefined, pathname === "/groups", sidebarOpen);
+  const showProgress = isHome || pathname === "/profile";
+  const studyProgress = useStudyProgress(showProgress ? user?.id : undefined, pathname);
   const totalXp = studyProgress.progress?.totalXp;
   const menu = useRef(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const title =
     navigation.find(
       (item) =>
@@ -209,7 +210,7 @@ export default function Layout({ themeButton }) {
               key={path}
               to={path}
               aria-label={label}
-              end={path !== "/friends"}
+              end={path === "/"}
               className={({ isActive }) =>
                 `relative flex min-h-11 min-w-0 flex-col items-center gap-1 rounded-lg px-0.5 py-1 text-center text-[10px] min-[360px]:text-[11px] min-[400px]:text-xs ${isActive ? "font-semibold text-highlight before:absolute before:inset-x-1/3 before:-top-2 before:h-0.5 before:rounded-full before:bg-highlight" : "text-muted"}`
               }

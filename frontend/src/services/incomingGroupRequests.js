@@ -1,6 +1,5 @@
-import { getGroupJoinRequests, getGroupMembers } from "./groupPeople";
+import { readGroupJoinRequests, readGroupRole } from "./groupPeople";
 import { getAllGroups } from "./groups";
-import { isGroupOwner } from "../utils/groupPeople";
 
 export async function getIncomingGroupRequests(userId, signal) {
   const { data: groups } = await getAllGroups("mine", signal);
@@ -12,13 +11,13 @@ export async function getIncomingGroupRequests(userId, signal) {
   const teamGroups = [...teams.values()];
   const requests = [];
   let incomplete = false;
-  const batchSize = 6;
+  const batchSize = 3;
 
   async function loadGroupRequests(group) {
-    const { data: members } = await getGroupMembers(group.id, signal);
-    if (!isGroupOwner(members, userId)) return [];
+    const role = await readGroupRole(group.id, userId, signal);
+    if (role !== "OWNER") return [];
 
-    const { data } = await getGroupJoinRequests(group.id, signal);
+    const { data } = await readGroupJoinRequests(group.id, signal);
     return data.map((request) => ({ ...request, group }));
   }
 

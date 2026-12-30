@@ -4,18 +4,22 @@ import Input from "../ui/Input";
 import SuccessNotice from "../ui/SuccessNotice";
 import VerificationCodeInput from "./VerificationCodeInput";
 import { verifyEmail, resendCode } from "../../services/auth";
+import useFieldErrors from "../../hooks/useFieldErrors";
+import { emailError } from "../../utils/accountInput";
 
 export default function VerifyEmailForm({
   initialEmail = "",
   initialCooldown = 0,
 }) {
   const [email, setEmail] = useState(initialEmail);
-  const [code, setcode] = useState("");
+  const [code, setCode] = useState("");
 
-  const [error, seterror] = useState("");
+  const [error, setError] = useState("");
   const [redirecting, setRedirecting] = useState(false);
-  const [success, setsuccess] = useState("");
-  const [loading, setloading] = useState(false);
+  const [success, setSuccess] = useState("");
+  const [pending, setPending] = useState(null);
+  const loading = pending !== null;
+  const fields = useFieldErrors({ email: emailError(email) });
   const [coolDown, setCoolDown] = useState(initialCooldown);
 
   useEffect(() => {
@@ -27,13 +31,14 @@ export default function VerifyEmailForm({
   async function handleSubmit(event) {
     event.preventDefault();
     if (loading || redirecting) return;
-    seterror("");
-    setsuccess("");
-    if (!email || !/^\d{6}$/.test(code)) {
-      seterror("Email and a six-digit verification code are required.");
+    setError("");
+    setSuccess("");
+    if (!fields.validate(event.currentTarget)) return;
+    if (!/^\d{6}$/.test(code)) {
+      setError("Email and a six-digit verification code are required.");
       return;
     }
-    setloading(true);
+    setPending("verify");
     try {
       const data = await verifyEmail(email.trim().toLowerCase(), code);
       const url = URL.parse(data.authorizationUrl);
@@ -50,35 +55,33 @@ export default function VerifyEmailForm({
       window.location.href = data.authorizationUrl;
       setRedirecting(true);
     } catch (error) {
-      seterror(error.message);
+      setError(error.message);
     } finally {
-      setloading(false);
+      setPending(null);
     }
   }
 
-  async function handleResend() {
+  async function handleResend(event) {
     if (loading || redirecting || coolDown > 0) return;
-    seterror("");
-    setsuccess("");
-    if (!email) {
-      seterror("Please enter your email address.");
-      return;
-    }
-    setloading(true);
+    if (!fields.validate(event.currentTarget.form)) return;
+    setError("");
+    setSuccess("");
+    setPending("resend");
     try {
       const data = await resendCode(email.trim().toLowerCase());
-      setsuccess(data.message || "If a pending registration exists, a new code will be sent.");
+      setCode("");
+      setSuccess(data.message || "If a pending registration exists, a new code will be sent.");
       setCoolDown(60);
     } catch (error) {
-      seterror(error.message);
+      setError(error.message);
       if (error.retryAfter) setCoolDown(error.retryAfter);
     } finally {
-      setloading(false);
+      setPending(null);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} onBlur={fields.onBlur} className="space-y-5">
       {error && (
         <p
           id="verification-error"
@@ -92,24 +95,31 @@ export default function VerifyEmailForm({
         <Input
           label="Email address"
           id="verification-email"
+          name="email"
           type="email"
+          maxLength={254}
           autoComplete="email"
           required
           value={email}
           disabled={loading || redirecting}
-          onChange={(event) => setEmail(event.target.value)}
+          error={fields.errorFor("email")}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setError("");
+            setSuccess("");
+          }}
         />
       )}
 
       {success && (
-        <SuccessNotice message={success} onDismiss={() => setsuccess("")} />
+        <SuccessNotice message={success} onDismiss={() => setSuccess("")} />
       )}
 
       <VerificationCodeInput
         value={code}
         onChange={(value) => {
-          setcode(value);
-          seterror("");
+          setCode(value);
+          setError("");
         }}
         disabled={loading || redirecting}
         invalid={Boolean(error)}
@@ -120,7 +130,7 @@ export default function VerifyEmailForm({
         disabled={loading || code.length !== 6 || redirecting}
         className="w-full disabled:bg-soft disabled:text-muted disabled:opacity-100"
       >
-        {redirecting ? "Opening 42…" : loading ? "Verifying..." : "Verify"}
+        {redirecting ? "Opening 42…" : pending === "verify" ? "Verifying..." : "Verify"}
       </Button>
 
       <p className="text-xs text-muted ">
@@ -131,7 +141,7 @@ export default function VerifyEmailForm({
           onClick={handleResend}
           className="cursor-pointer font-semibold text-highlight transition hover:text-highlight-hover hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline  "
         >
-          {coolDown > 0 ? `Resend in ${coolDown}s` : "Resend"}
+          {pending === "resend" ? "Sending…" : coolDown > 0 ? `Resend in ${coolDown}s` : "Resend"}
         </button>
       </p>
     </form>

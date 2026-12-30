@@ -6,9 +6,10 @@ export default function GroupActions({ group, onChanged }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
+  const full = group.type === "team" && group.memberLimit != null && group._count?.members >= group.memberLimit;
 
   async function handleJoin() {
-    if (inFlight.current) return;
+    if (inFlight.current || full) return;
     inFlight.current = true;
     setLoading(true);
     setError("");
@@ -38,8 +39,8 @@ export default function GroupActions({ group, onChanged }) {
           {error}
         </p>
       )}
-      <Button className="px-3 py-2" disabled={loading} aria-busy={loading} onClick={handleJoin}>
-        {loading ? "Submitting…" : group.type === "team" ? "Request to Join" : "Join Now"}
+      <Button className="px-3 py-2" disabled={loading || full} aria-busy={loading} onClick={handleJoin}>
+        {loading ? "Submitting…" : full ? "Team full" : group.type === "team" ? "Request to Join" : "Join Now"}
       </Button>
     </div>
   );

@@ -8,7 +8,7 @@ import { sortStudyRequests } from '../utils/studyRequestOrder.js';
 async function loadService(name) {
   let code = await readFile(new URL('../services/' + name + '.js', import.meta.url), 'utf8');
   code = code.replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.studyTestFetch(...args);');
-  for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js', '../utils/studyRequestOrder.js']) {
+  for (const path of ['../utils/sessionProfiles.js', '../utils/apiError.js', '../utils/studyRequestOrder.js', '../utils/requestText.js']) {
     code = code.replace(path, new URL(path, new URL('../services/', import.meta.url)).href);
   }
   return import('data:text/javascript,' + encodeURIComponent(code));
@@ -185,6 +185,51 @@ test('posting a study request validates trimmed text before fetching', async () 
   await createStudyRequest(fields);
 });
 
+test('editing and proposing a meetup validate before sending', async () => {
+  const { editRequest } = await loadService('requestActivity');
+  const { claimRequest } = await loadService('studyRequests');
+  globalThis.studyTestFetch = async () => assert.fail('Invalid data must not be sent');
+  await assert.rejects(editRequest(2, { topic: '   ', description: 'Description' }), /topic/);
+  await assert.rejects(editRequest(2, { topic: 'Algebra', description: '   ' }), /description/);
+  await assert.rejects(claimRequest(2, { specificSpot: '      ', meetTime: '17:00' }), /meeting spot/);
+  await assert.rejects(claimRequest(2, { specificSpot: 'Library', meetTime: '25:00' }), /meeting time/);
+});
+
+test('request minimums count visible characters and reject hidden padding without any API calls', async () => {
+  const { createStudyRequest, claimRequest } = await loadService('studyRequests');
+  const { editRequest } = await loadService('requestActivity');
+  const valid = { topic: 'React', description: 'Learn React', mode: 'online' };
+  let calls = 0;
+  globalThis.studyTestFetch = async () => { calls++; return reply({}); };
+  for (const topic of ['A   B', '\u200bA\u200d\u200b\u200f', ' a \n\t b c d ', 'عَ لَ مَ', '👨‍👩‍👧‍👦', 'a'.repeat(101)]) {
+    await assert.rejects(createStudyRequest({ ...valid, topic }), /topic/);
+    await assert.rejects(editRequest(2, { ...valid, topic }), /topic/);
+    await assert.rejects(claimRequest(2, { specificSpot: topic, meetTime: '17:00' }), /meeting spot/);
+  }
+  for (const description of ['1    23\n4    5678\t9', '\u200b'.repeat(12), 'x'.repeat(256)]) {
+    await assert.rejects(createStudyRequest({ ...valid, description }), /description/);
+    await assert.rejects(editRequest(2, { ...valid, description }), /description/);
+  }
+  await assert.rejects(createStudyRequest({ ...valid, mode: 'invalid' }), /study mode/);
+  assert.equal(calls, 0);
+});
+
+test('request, edit and meetup preserve meaningful Arabic and line breaks at the minimum', async () => {
+  const { createStudyRequest, claimRequest } = await loadService('studyRequests');
+  const { editRequest } = await loadService('requestActivity');
+  const text = { topic: '  مرحبا\u200b ', description: '\u200f Learn\nReact  ' };
+  const payloads = [];
+  globalThis.studyTestFetch = async (_, options) => { payloads.push(JSON.parse(options.body)); return reply({}); };
+  await createStudyRequest({ ...text, mode: 'insite' });
+  await editRequest(2, text);
+  await claimRequest(2, { specificSpot: ' \u200bRoom 1  ', meetTime: '09:45' });
+  assert.deepEqual(payloads, [
+    { topic: 'مرحبا', description: 'Learn\nReact', mode: 'insite' },
+    { topic: 'مرحبا', description: 'Learn\nReact' },
+    { specificSpot: 'Room 1', meetTime: '09:45' },
+  ]);
+});
+
 test('validation errors are readable text rather than object strings', () => {
   assert.equal(apiErrorMessage({ error: [{ field: 'topic', message: 'Topic too short' }] }, 'Failed'), 'Topic too short');
   assert.equal(apiErrorMessage(null, 'Failed'), 'Failed');
@@ -192,6 +237,8 @@ test('validation errors are readable text rather than object strings', () => {
 
 test('authenticated fetch permits study API paths and includes bearer token', async () => {
   let source = await readFile(new URL('../services/authorizedFetch.js', import.meta.url), 'utf8');
+  source = source.replace('./readCache', new URL('../services/readCache.js', import.meta.url).href);
+  source = source.replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
   source = source.replace(/import \{ getAccessToken, invalidateAccessToken \} from [^;]+;/, "const getAccessToken = async () => 'test-token'; const invalidateAccessToken = () => {};");
   const { authorizedFetch } = await import('data:text/javascript,' + encodeURIComponent(source));
   const original = globalThis.fetch;

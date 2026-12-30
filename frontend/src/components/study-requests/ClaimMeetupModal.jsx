@@ -3,29 +3,19 @@ import Modal from "../ui/Modal";
 import Input from "../ui/Input";
 import Button from "../ui/Button";
 import { claimRequest } from "../../services/studyRequests";
+import useFormSubmit from "../../hooks/useFormSubmit";
+import { meetupErrors } from "../../utils/requestText";
 
 export default function ClaimMeetupModal({ request, onClose, onClaimed }) {
   const [specificSpot, setSpot] = useState("");
   const [meetTime, setTime] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  async function submit(event) {
-    event.preventDefault();
-    if (loading) return;
-    setLoading(true);
-    setError("");
-    try {
-      const data = await claimRequest(request.id, {
-        specificSpot: specificSpot.trim(),
-        meetTime,
-      });
+  const { loading, error, errorFor, formProps } = useFormSubmit(
+    meetupErrors({ specificSpot, meetTime }),
+    async () => {
+      const data = await claimRequest(request.id, { specificSpot, meetTime });
       onClaimed(data.session_id);
-    } catch (error) {
-      setError(error.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+    },
+  );
   return (
     <Modal
       open
@@ -34,7 +24,7 @@ export default function ClaimMeetupModal({ request, onClose, onClaimed }) {
       title="Propose a meetup"
       description="Choose a meeting spot and time for this on-site request."
     >
-      <form onSubmit={submit} className="space-y-5">
+      <form {...formProps} className="space-y-5">
         {error && (
           <p role="alert" className="text-sm text-danger">
             {error}
@@ -43,6 +33,9 @@ export default function ClaimMeetupModal({ request, onClose, onClaimed }) {
         <fieldset disabled={loading} className="space-y-4">
           <Input
             label="Meeting spot"
+            name="specificSpot"
+            dir="auto"
+            error={errorFor("specificSpot")}
             value={specificSpot}
             onChange={(event) => setSpot(event.target.value)}
             minLength={5}
@@ -52,6 +45,8 @@ export default function ClaimMeetupModal({ request, onClose, onClaimed }) {
           />
           <Input
             label="Meeting time"
+            name="meetTime"
+            error={errorFor("meetTime")}
             type="time"
             value={meetTime}
             onChange={(event) => setTime(event.target.value)}

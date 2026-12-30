@@ -49,10 +49,7 @@ export default function Groups() {
       <CreateGroupModal
         open={showForm}
         onClose={() => setShowForm(false)}
-        onCreated={() => {
-          setRevision((value) => value + 1);
-          refreshSidebarGroups?.();
-        }}
+        onCreated={() => handleChanged("Group created. You can find it in My Groups.")}
       />
     </div>
   );

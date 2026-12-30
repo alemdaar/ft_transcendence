@@ -68,6 +68,8 @@ export default function StudyRequests() {
           }
           next.set("tab", "activity");
           next.set("status", "open");
+          next.delete("search");
+          next.delete("campus");
           next.delete("scope");
           setParams(next, { replace: true });
         }}

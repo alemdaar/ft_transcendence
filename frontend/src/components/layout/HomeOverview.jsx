@@ -51,7 +51,7 @@ function RecentRequestRow({ request, index, onDetails }) {
   );
 }
 
-export default function HomeOverview({ userId, overview, studyProgress }) {
+export default function HomeOverview({ overview, studyProgress }) {
   const { mine, claimed, loading } = overview;
   const [selected, setSelected] = useState(null);
   const requests = [...new Map(
@@ -97,7 +97,7 @@ export default function HomeOverview({ userId, overview, studyProgress }) {
         <ProfileProgress {...studyProgress} dashboard />
       </div>
       {active && !recent.includes(active) && (
-        <HomeSessionBanner key={active.session.id} activity={active} userId={userId} />
+        <HomeSessionBanner activity={active} />
       )}
       {selected && <RequestDetailsModal request={selected} onClose={() => setSelected(null)} />}
     </div>

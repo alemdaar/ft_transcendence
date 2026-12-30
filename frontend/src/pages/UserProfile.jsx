@@ -9,7 +9,8 @@ import Modal from "../components/ui/Modal";
 import useAuth from "../hooks/useAuth";
 import useStudyProgress from "../hooks/useStudyProgress";
 import { getUserProfile } from "../services/profile";
-import { getFriendLists, removeFriend, sendFriendRequest } from "../services/friends";
+import { getProfileFriendLists, removeFriend, sendFriendRequest } from "../services/friends";
+import { progressReads } from "../services/readCache";
 
 function ProfileFriendAction({ userId }) {
   const { state } = useLocation();
@@ -38,7 +39,7 @@ function ProfileFriendAction({ userId }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    getFriendLists(controller.signal)
+    getProfileFriendLists(userId, controller.signal)
       .then(data => {
         if (!controller.signal.aborted) setLists(data);
       })
@@ -46,7 +47,7 @@ function ProfileFriendAction({ userId }) {
         if (!controller.signal.aborted) setLoadError(error.message);
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [userId, attempt]);
 
   function reload() {
     setLists(null);
@@ -130,7 +131,8 @@ function UserProfileContent({ userId }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    getUserProfile(userId, controller.signal)
+    progressReads.read(`profile:${userId}`, controller.signal, signal => getUserProfile(userId, signal),
+      profile => profile ? 20_000 : 0)
       .then(user => {
         if (!controller.signal.aborted) setProfile(user);
       })

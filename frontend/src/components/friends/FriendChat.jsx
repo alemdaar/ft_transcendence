@@ -20,6 +20,7 @@ export default function FriendChat({ friendshipId, friend, onUnavailable }) {
   const [attempt, setAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
+  const [sendError, setSendError] = useState("");
   const [error, setError] = useState("");
   const [olderCursor, setOlderCursor] = useState(null);
 
@@ -46,36 +47,44 @@ export default function FriendChat({ friendshipId, friend, onUnavailable }) {
     function receive(message) {
       if (message.friendshipId === friendshipId) setMessages(current => mergeMessages(current, [message]));
     }
+    let disconnected = false;
+    let controller;
+    function disconnect() {
+      disconnected = true;
+      controller?.abort();
+    }
     function reconnect() {
-      getFriendMessages(friendshipId).then(({ messages: latest }) => {
-        if (active) setMessages(current => mergeMessages(current, latest));
+      if (!disconnected) return;
+      disconnected = false;
+      controller = new AbortController();
+      const { signal } = controller;
+      getFriendMessages(friendshipId, null, signal).then(({ messages: latest }) => {
+        if (!signal.aborted) setMessages(current => mergeMessages(current, latest));
       }).catch(error => {
-        if (active && error.status === 404) onUnavailable();
+        if (!signal.aborted && error.status === 404) onUnavailable();
       });
     }
-    let active = true;
     socket.on("message:new", receive);
+    socket.on("disconnect", disconnect);
     socket.on("connect", reconnect);
     return () => {
-      active = false;
+      controller?.abort();
       socket.off("message:new", receive);
+      socket.off("disconnect", disconnect);
       socket.off("connect", reconnect);
     };
   }, [socket, friendshipId, onUnavailable]);
 
-  async function send(event) {
-    event.preventDefault();
-    const content = draft.trim();
-    if (!content || content.length > 2000 || sending) return;
+  async function send(content) {
     setSending(true);
-    setError("");
+    setSendError("");
     try {
       const { message } = await sendFriendMessage(friendshipId, content);
       setMessages(current => mergeMessages(current, [message]));
       setDraft("");
     } catch (error) {
       if (error.status === 404) onUnavailable();
-      else setError(error.message);
+      else setSendError(error.message);
     } finally {
       setSending(false);
     }
@@ -101,7 +110,15 @@ export default function FriendChat({ friendshipId, friend, onUnavailable }) {
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {!loading && !loaded && <Button variant="secondary" onClick={() => load(null)}>Try again</Button>}
       <div className="shrink-0">
-        <ChatComposer id="friend-message" draft={draft} maxLength={2000} sending={sending} onChange={setDraft} onSubmit={send} />
+        <ChatComposer
+          id="friend-message" draft={draft} maxLength={2000} sending={sending}
+          onChange={value => {
+            setDraft(value);
+            setSendError("");
+          }}
+          onSend={send}
+        />
+        {sendError && <p role="alert" className="mt-2 text-sm text-danger">{sendError}</p>}
       </div>
     </section>
   );

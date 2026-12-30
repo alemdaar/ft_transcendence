@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Compass, Inbox, UsersRound } from "lucide-react";
 import useAuth from "../../hooks/useAuth";
 import useGroups from "../../hooks/useGroups";
+import { isSearchable, limitSearch, matchKeywords, maxGroupSearchLength } from "../../utils/search";
 import SectionTabs from "../ui/SectionTabs";
 import GroupFilters from "./GroupFilters";
 import GroupList from "./GroupList";
@@ -36,11 +37,12 @@ export default function GroupBrowser({ initialScope, onCreate, onChanged }) {
     ? { ...tab, count: incomingCount?.userId === user?.id ? incomingCount?.count : null }
     : tab);
   const requestedPage = Number(params.get("page"));
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 2147483647 ? requestedPage : 1;
   const requestedType = params.get("type");
   const type = requestedType === "general" || requestedType === "team" ? requestedType : "";
-  const search = params.get("search") || "";
-  const query = search.trim().toLowerCase();
+  const search = limitSearch(params.get("search"), maxGroupSearchLength).trim();
+  const query = search.toLowerCase();
+  const tooShort = scope === "discover" && Boolean(search) && !isSearchable(search, maxGroupSearchLength);
   const sort = params.get("sort") === "oldest" ? "oldest" : "";
   const filtered = Boolean(type || query);
   const localFilter = !incoming && scope !== "discover" && (filtered || sort === "oldest");
@@ -48,20 +50,21 @@ export default function GroupBrowser({ initialScope, onCreate, onChanged }) {
     scope,
     page: localFilter ? 1 : page,
     type: localFilter ? "" : type,
-    search: localFilter ? "" : search.trim(),
+    search: localFilter ? "" : query,
     sort: localFilter ? "" : sort,
     allPages: localFilter,
-    enabled: !incoming,
+    enabled: !incoming && !tooShort,
   });
 
   let visibleGroups = groups;
   let pagination = serverPagination;
   if (localFilter && serverPagination) {
+    const matches = matchKeywords(query);
     const matching = groups.filter(group =>
-      (!type || group.type === type) && (group.name || "").toLowerCase().includes(query),
+      (!type || group.type === type) && matches(group.name || ""),
     );
     if (sort === "oldest") matching.reverse();
-    const limit = serverPagination.limit;
+    const limit = serverPagination.limit > 0 ? serverPagination.limit : 6;
     const totalPages = Math.ceil(matching.length / limit);
     const currentPage = Math.min(page, Math.max(1, totalPages));
     const start = (currentPage - 1) * limit;
@@ -115,20 +118,26 @@ export default function GroupBrowser({ initialScope, onCreate, onChanged }) {
   ) : (
     <>
       <GroupFilters filters={{ search, type, sort }} onChange={changeFilter} scope={scope} />
-      <GroupList
-        groups={visibleGroups}
-        loading={loading}
-        error={error}
-        scope={scope}
-        filtered={filtered}
-        search={search.trim()}
-        onClearFilters={clearFilters}
-        onDiscover={() => changeScope("discover")}
-        onCreate={onCreate}
-        onRetry={reload}
-        onChanged={onChanged}
-      />
-      <GroupPagination pagination={pagination} loading={loading} onChange={changePage} />
+      {tooShort ? (
+        <p role="status" className="text-sm text-muted">Enter at least 2 characters to search groups.</p>
+      ) : (
+        <>
+          <GroupList
+            groups={visibleGroups}
+            loading={loading}
+            error={error}
+            scope={scope}
+            filtered={filtered}
+            search={search}
+            onClearFilters={clearFilters}
+            onDiscover={() => changeScope("discover")}
+            onCreate={onCreate}
+            onRetry={reload}
+            onChanged={onChanged}
+          />
+          <GroupPagination pagination={pagination} loading={loading} onChange={changePage} />
+        </>
+      )}
     </>
   );
 

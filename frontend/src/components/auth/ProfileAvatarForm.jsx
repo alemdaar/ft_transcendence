@@ -2,32 +2,29 @@ import { useRef, useState } from "react";
 import Button from "../ui/Button";
 import Input from "../ui/Input";
 import UserIdentity from "./UserIdentity";
-
-const maxAvatarBytes = 3 * 1024 * 1024;
-const avatarTypes = ["image/jpeg", "image/png", "image/webp"];
+import { avatarError, avatarTypes } from "../../utils/accountInput";
 
 export default function ProfileAvatarForm({ user, busy, onUpload, onRemove }) {
   const form = useRef(null);
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
-  function selectFile(event) {
-    const selected = event.target.files[0];
+  async function selectFile(event) {
+    const input = event.target;
+    const selected = input.files[0];
     setFile(null);
     setError("");
     if (!selected) return;
-    if (selected.size > maxAvatarBytes) {
-      setError("Choose an image of 3 MB or less.");
-    } else if (
-      !selected.size ||
-      (selected.type && !avatarTypes.includes(selected.type))
-    ) {
-      setError("Choose a valid JPEG, PNG, or WebP image.");
+    setChecking(true);
+    const problem = await avatarError(selected);
+    setChecking(false);
+    if (problem) {
+      setError(problem);
+      input.value = "";
     } else {
       setFile(selected);
-      return;
     }
-    event.target.value = "";
   }
 
   async function submit(event) {
@@ -57,7 +54,7 @@ export default function ProfileAvatarForm({ user, busy, onUpload, onRemove }) {
         type="file"
         accept={avatarTypes.join(",")}
         aria-describedby="profile-photo-limit"
-        disabled={busy}
+        disabled={busy || checking}
         error={error}
         onChange={selectFile}
       />
@@ -66,7 +63,7 @@ export default function ProfileAvatarForm({ user, busy, onUpload, onRemove }) {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!file || busy}>
-          Upload photo
+          {checking ? "Checking image…" : "Upload photo"}
         </Button>
         {user.avatarUrl && (
           <Button variant="secondary" onClick={onRemove} disabled={busy}>

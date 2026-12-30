@@ -5,7 +5,8 @@ import { sessionPermissions } from '../utils/sessionPermissions.js';
 
 const source = (await readFile(new URL('../services/studySessions.js', import.meta.url), 'utf8'))
   .replace(/import \{ studyFetch \} from [^;]+;/, 'const studyFetch = (...args) => globalThis.sessionActionFetch(...args);')
-  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href);
+  .replace('../utils/apiError.js', new URL('../utils/apiError.js', import.meta.url).href)
+  .replace('../utils/textInput.js', new URL('../utils/textInput.js', import.meta.url).href);
 const api = await import('data:text/javascript,' + encodeURIComponent(source));
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 test('session mutations use the documented POST endpoints without a body', async () => {
@@ -55,7 +56,7 @@ test('sending messages keeps the msg contract and validates the 1–500 characte
   };
   await api.sendSessionMessage(66, ' hi ');
   await api.sendSessionMessage(66, 'a'.repeat(500));
-  for (const value of ['', '   ', 'a'.repeat(501), null]) assert.throws(() => api.sendSessionMessage(66, value), /1 and 500/);
+  for (const value of ['', '   ', '\u200B\u200D\u2060', '\n\t\u2800', 'a'.repeat(501), null]) assert.throws(() => api.sendSessionMessage(66, value), /1 and 500/);
   assert.equal(calls, 2);
   globalThis.sessionActionFetch = async () => reply({ error: 'ACTION_FAILED' }, 409);
   await assert.rejects(api.sendSessionMessage(66, 'Keep my draft'), /ACTION_FAILED/);

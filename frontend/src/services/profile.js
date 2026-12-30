@@ -1,9 +1,13 @@
-import { apiErrorMessage } from "../utils/apiError.js";
-import { authorizedFetch } from "./authorizedFetch";
+import { apiErrorMessage, fetchApi } from "../utils/apiError.js";
+import { isSearchable, normalizeSearch } from "../utils/search";
 import { studyFetch } from "./studyFetch";
 
 export async function searchUsers(query, signal) {
-  const response = await authorizedFetch(`/api/users/search?${new URLSearchParams({ q: query })}`, { signal });
+  const q = normalizeSearch(query);
+  if (!isSearchable(q)) throw new Error("Enter a valid search.");
+  await Promise.resolve();
+  signal?.throwIfAborted();
+  const response = await fetchApi(`/api/users/search?${new URLSearchParams({ q })}`, { credentials: "include", signal });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(apiErrorMessage(data, "Could not search for users."));
   if (!Array.isArray(data?.users)) throw new Error("The server returned unexpected search results.");
@@ -11,7 +15,11 @@ export async function searchUsers(query, signal) {
 }
 
 export async function getUserProfile(userId, signal) {
-  const response = await authorizedFetch(`/api/users/${userId}`, {
+  if (!/^[1-9]\d*$/.test(userId) || Number(userId) > 2147483647) throw new Error("Invalid user ID.");
+  await Promise.resolve();
+  signal?.throwIfAborted();
+  const response = await fetchApi(`/api/users/${userId}`, {
+    credentials: "include",
     headers: { Accept: "application/json" },
     signal,
   });

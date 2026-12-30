@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getStudyRequests } from '../services/studyRequests';
+import { activityReads } from '../services/readCache';
 
 export default function useStudyRequests(enabled = true) {
   const [requests, setRequests] = useState([]);
@@ -14,7 +15,7 @@ export default function useStudyRequests(enabled = true) {
       setFeedLoading(true);
       setFeedError("");
       try {
-        const posts = await getStudyRequests(controller.signal);
+        const posts = await activityReads.read("feed", controller.signal, getStudyRequests);
         if (!controller.signal.aborted) setRequests(posts);
       } catch (err) {
         if (!controller.signal.aborted) setFeedError(err instanceof Error ? err.message : "Could not load study requests.");

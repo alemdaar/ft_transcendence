@@ -6,14 +6,15 @@ export default function Input({ label, id, error, className = "", type, password
   const inputId = id || generatedId;
   const [visible, setVisible] = useState(false);
   const isPassword = type === "password" && passwordToggle;
+  const describedBy = [props["aria-describedby"], error && inputId + "-error"].filter(Boolean).join(" ");
   const input = (
     <input
       {...props}
       id={inputId}
       type={isPassword && visible ? "text" : type}
       aria-invalid={Boolean(error)}
-      aria-describedby={error ? inputId + "-error" : props["aria-describedby"]}
-      className={`input ${error ? "ring-red-500" : ""} ${isPassword ? "pe-12" : ""} ${className}`}
+      aria-describedby={describedBy || undefined}
+      className={`input ${isPassword ? "pe-12" : ""} ${className}`}
     />
   );
   return (

@@ -1,9 +1,10 @@
 import { useLocation } from "react-router-dom";
 import VerifyEmailForm from "../components/auth/VerifyEmailForm";
+import { emailError } from "../utils/accountInput";
 
 export default function VerifyEmail() {
   const { state } = useLocation();
-  const email = typeof state?.email === "string" ? state.email : "";
+  const email = typeof state?.email === "string" && !emailError(state.email) ? state.email : "";
   const maskedEmail = email.replace(/^(.).*(@.*)$/, "$1•••$2");
   const cooldown = Number.isFinite(state?.retryAfter)
     ? Math.max(0, state.retryAfter)

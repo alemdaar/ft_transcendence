@@ -1,5 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Ellipsis, Search, TriangleAlert } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import ActionMenu from "../ui/ActionMenu";
+import SearchField from "../ui/SearchField";
+import { matchKeywords } from "../../utils/search";
 import Button from "../ui/Button";
 import Modal from "../ui/Modal";
 import SuccessNotice from "../ui/SuccessNotice";
@@ -22,26 +25,6 @@ function MemberJoinedDate({ date, className }) {
   );
 }
 
-function closeMemberActions(menu) {
-  menu.open = false;
-  menu.querySelector("summary").focus({ preventScroll: true });
-}
-
-function positionMemberActions(details) {
-  const trigger = details.getBoundingClientRect();
-  const menu = details.querySelector("[data-member-actions]");
-  const quickNav = document.getElementById("quick-navigation");
-  const bottom = quickNav?.getClientRects().length
-    ? quickNav.getBoundingClientRect().top
-    : document.documentElement.clientHeight;
-
-  const below = bottom - trigger.bottom - 16;
-  const above = trigger.top - 16;
-  const openAbove = menu.scrollHeight + 2 > below && above > below;
-  menu.dataset.placement = openAbove ? "above" : "below";
-  menu.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`;
-}
-
 function MemberActions({ member, menuName, canChangeRole, canRemove, disabled, onChangeRole, onRemove }) {
   if (!canChangeRole && !canRemove) return null;
 
@@ -49,58 +32,30 @@ function MemberActions({ member, menuName, canChangeRole, canRemove, disabled, o
   const leaving = member.isCurrentUser;
 
   return (
-    <details
-      name={menuName}
-      className="relative"
-      onToggle={(event) => {
-        if (event.currentTarget.open) positionMemberActions(event.currentTarget);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && event.currentTarget.open) closeMemberActions(event.currentTarget);
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          event.currentTarget.open = false;
-        }
-      }}
-    >
-      <summary
-        aria-label={`Actions for ${memberName}`}
-        className="btn-secondary size-9 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden"
-      >
-        <Ellipsis size={18} aria-hidden="true" />
-      </summary>
-      <div data-member-actions className="absolute end-0 top-full z-40 mt-2 w-44 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-1 shadow-lg data-[placement=above]:top-auto data-[placement=above]:bottom-full data-[placement=above]:mt-0 data-[placement=above]:mb-2">
-        {canChangeRole && (
-          <Button
-            variant="ghost"
-            className="w-full justify-start"
-            disabled={disabled}
-            aria-label={`${member.role === "ADMIN" ? "Demote" : "Promote"} member ${member.id}`}
-            onClick={(event) => {
-              closeMemberActions(event.currentTarget.closest("details"));
-              onChangeRole(member);
-            }}
-          >
-            {member.role === "ADMIN" ? "Make member" : "Make admin"}
-          </Button>
-        )}
-        {canRemove && (
-          <Button
-            variant="ghost"
-            className="w-full justify-start text-danger"
-            disabled={disabled}
-            aria-label={leaving ? "Leave group" : `Remove ${memberName} from group`}
-            onClick={(event) => {
-              closeMemberActions(event.currentTarget.closest("details"));
-              onRemove(member);
-            }}
-          >
-            {leaving ? "Leave group" : "Remove member"}
-          </Button>
-        )}
-      </div>
-    </details>
+    <ActionMenu name={menuName} label={`Actions for ${memberName}`} triggerClass="btn-secondary size-9 p-0">
+      {canChangeRole && (
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          disabled={disabled}
+          aria-label={`${member.role === "ADMIN" ? "Demote" : "Promote"} member ${member.id}`}
+          onClick={() => onChangeRole(member)}
+        >
+          {member.role === "ADMIN" ? "Make member" : "Make admin"}
+        </Button>
+      )}
+      {canRemove && (
+        <Button
+          variant="ghost"
+          className="w-full justify-start text-danger"
+          disabled={disabled}
+          aria-label={leaving ? "Leave group" : `Remove ${memberName} from group`}
+          onClick={() => onRemove(member)}
+        >
+          {leaving ? "Leave group" : "Remove member"}
+        </Button>
+      )}
+    </ActionMenu>
   );
 }
 
@@ -125,7 +80,6 @@ export default function GroupMembersSection({
   const [search, setSearch] = useState("");
   const searchId = useId();
   const locked = useRef(false);
-  const memberList = useRef(null);
   const ownProfile = normalizeProfile({
     name: currentUser?.displayname,
     username: currentUser?.username,
@@ -144,33 +98,13 @@ export default function GroupMembersSection({
       },
     };
   });
-  const matching = rows.filter(member =>
-    (member.profile?.name || "Unknown user").toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  const matches = matchKeywords(search);
+  const matching = rows.filter(member => matches(member.profile?.name || "Unknown user"));
   const hasMissingProfiles = rows.some(member => !member.profile?.name || member.profile.name === "Unknown user");
   const currentMembership = rows.find(member => member.isCurrentUser);
   const removalTarget = rows.find(member => member.id === removingId);
   const leaving = removalTarget?.isCurrentUser;
   const removalName = removalTarget?.profile?.name || "Unknown user";
-
-  useEffect(() => {
-    function closeOutside(event) {
-      const menu = memberList.current?.querySelector("details[open]");
-      if (menu && !menu.contains(event.target)) menu.open = false;
-    }
-    function reposition() {
-      const menu = memberList.current?.querySelector("details[open]");
-      if (menu) positionMemberActions(menu);
-    }
-    document.addEventListener("pointerdown", closeOutside);
-    window.addEventListener("resize", reposition);
-    window.addEventListener("scroll", reposition, { passive: true });
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      window.removeEventListener("resize", reposition);
-      window.removeEventListener("scroll", reposition);
-    };
-  }, []);
 
   function canRemove(member) {
     if (!currentMembership || member.role === "OWNER") return false;
@@ -241,9 +175,7 @@ export default function GroupMembersSection({
           {!loading && !error && <span className="badge bg-soft tabular-nums text-muted">{members.length}</span>}
         </h3>
         <div className="relative min-w-0 sm:w-full sm:max-w-md">
-          <label htmlFor={searchId} className="sr-only">Search members</label>
-          <Search size={18} aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input id={searchId} type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search members…" className="input filter-input min-h-11 ps-10" />
+          <SearchField id={searchId} label="Search members" value={search} onChange={setSearch} placeholder="Search members…" />
         </div>
       </div>
       {notice && (
@@ -280,7 +212,7 @@ export default function GroupMembersSection({
           <span className="text-end">Actions</span>
         </div>
       )}
-      <ul ref={memberList} className="divide-y divide-line">
+      <ul className="divide-y divide-line">
         {matching.map((member) => (
           <li
             key={member.id}

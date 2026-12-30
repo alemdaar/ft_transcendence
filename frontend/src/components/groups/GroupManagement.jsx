@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import useAuth from "../../hooks/useAuth";
 import useGroupJoinRequests from "../../hooks/useGroupJoinRequests";
 import useGroupMembers from "../../hooks/useGroupMembers";
@@ -8,6 +8,7 @@ import { isGroupOwner } from "../../utils/groupPeople";
 import GroupMembersSection from "./GroupMembersSection";
 import GroupJoinRequestsSection from "./GroupJoinRequestsSection";
 import DeleteGroupModal from "./DeleteGroupModal";
+import ActionMenu from "../ui/ActionMenu";
 import Button from "../ui/Button";
 import GroupWorkspaceTabs from "./GroupWorkspaceTabs";
 import GroupInfo from "./GroupInfo";
@@ -36,10 +37,7 @@ export default function GroupManagement({ group, onMemberCount, backTo }) {
     if (tab === activeTab) return;
     const next = new URLSearchParams(params);
     if (tab === "requests") next.set("tab", "requests");
-    else {
-      next.delete("tab");
-      reload();
-    }
+    else next.delete("tab");
     setParams(next, { replace: true, state });
   }
 
@@ -48,25 +46,11 @@ export default function GroupManagement({ group, onMemberCount, backTo }) {
       <section aria-labelledby="group-name" className="min-w-0 rounded-2xl border border-line bg-surface shadow-sm">
         <GroupInfo group={group}>
           {isOwner && (
-            <details className="relative"
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || !event.currentTarget.open) return;
-                event.currentTarget.open = false;
-                event.currentTarget.querySelector("summary").focus();
-              }}>
-              <summary aria-label="Group actions" className="btn-secondary size-11 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden">
-                <Ellipsis size={20} aria-hidden="true" />
-              </summary>
-              <div className="absolute end-0 top-full z-20 mt-2 w-44 rounded-xl border border-line bg-surface p-1 shadow-lg">
-                <Button variant="ghost" className="w-full justify-start text-danger" disabled={loading}
-                  onClick={(event) => {
-                    event.currentTarget.closest("details").open = false;
-                    setDeleting(true);
-                  }}>
-                  <Trash2 size={16} aria-hidden="true" /> Delete group
-                </Button>
-              </div>
-            </details>
+            <ActionMenu label="Group actions" triggerClass="btn-secondary size-11 p-0" iconSize={20}>
+              <Button variant="ghost" className="w-full justify-start text-danger" disabled={loading} onClick={() => setDeleting(true)}>
+                <Trash2 size={16} aria-hidden="true" /> Delete group
+              </Button>
+            </ActionMenu>
           )}
         </GroupInfo>
         {loadingPermissions ? (
@@ -112,7 +96,14 @@ export default function GroupManagement({ group, onMemberCount, backTo }) {
           aria-labelledby={`${tabsId}-requests-tab`}
           hidden={activeTab !== "requests"}
         >
-          <GroupJoinRequestsSection groupId={group.id} groupsSearch={backTo.search} onApproved={reload} joinRequests={joinRequests} />
+          <GroupJoinRequestsSection
+            groupId={group.id}
+            groupsSearch={backTo.search}
+            onApproved={reload}
+            joinRequests={joinRequests}
+            checkingMembers={loading}
+            teamFull={group.memberLimit != null && members.length >= group.memberLimit}
+          />
         </div>
       )}
       {isOwner && deleting && (

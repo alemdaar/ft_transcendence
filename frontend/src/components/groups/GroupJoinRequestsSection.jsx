@@ -9,7 +9,7 @@ import {
   rejectGroupJoinRequest,
 } from "../../services/groupPeople";
 
-export default function GroupJoinRequestsSection({ groupId, groupsSearch, onApproved, joinRequests }) {
+export default function GroupJoinRequestsSection({ groupId, groupsSearch, onApproved, joinRequests, checkingMembers, teamFull }) {
   const { hash } = useLocation();
   const { requests, loading, error, reload, removeRequest } =
     joinRequests;
@@ -24,9 +24,9 @@ export default function GroupJoinRequestsSection({ groupId, groupsSearch, onAppr
   }, [hash, loading, requests]);
 
   async function decide(requestId, approve) {
-    if (locked.current) return;
+    if (locked.current || (approve && (checkingMembers || teamFull))) return;
     locked.current = true;
-    setBusy(requestId);
+    setBusy({ requestId, approve });
     setActionError("");
     setNotice(null);
     try {
@@ -93,6 +93,9 @@ export default function GroupJoinRequestsSection({ groupId, groupsSearch, onAppr
       {!loading && !error && !requests.length && (
         <p className="text-sm text-muted">No pending join requests.</p>
       )}
+      {teamFull && !loading && !error && requests.length > 0 && (
+        <p role="status" className="text-sm text-muted">This team is full. You can approve requests when a spot opens.</p>
+      )}
       <ul className="divide-y divide-line">
         {requests.map((request) => (
           <li
@@ -112,11 +115,11 @@ export default function GroupJoinRequestsSection({ groupId, groupsSearch, onAppr
             />
             <div className="flex gap-2">
               <Button
-                disabled={loading || busy !== null}
+                disabled={loading || busy !== null || checkingMembers || teamFull}
                 onClick={() => decide(request.id, true)}
                 aria-label={"Approve request " + request.id}
               >
-                {busy === request.id ? "Saving…" : "Approve"}
+                {busy?.requestId === request.id && busy.approve ? "Approving…" : "Approve"}
               </Button>
               <Button
                 variant="danger"
@@ -124,7 +127,7 @@ export default function GroupJoinRequestsSection({ groupId, groupsSearch, onAppr
                 onClick={() => decide(request.id, false)}
                 aria-label={"Reject request " + request.id}
               >
-                Reject
+                {busy?.requestId === request.id && !busy.approve ? "Rejecting…" : "Reject"}
               </Button>
             </div>
           </li>
