@@ -5,7 +5,7 @@ export const healthcheck = async (req, res, next)=>{
         await db.group.count()
         next()
     } catch (err) {
-        console.log(err)
+        console.error(err)
         return res.status(500).json({ status: "error", database: "unreachable" })
     }
 }
