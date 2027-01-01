@@ -7,14 +7,14 @@
 ![Zod](https://img.shields.io/badge/Zod-4.6.5-3E67B1?style=flat-square&logo=zod&logoColor=white)
 ![Multer](https://img.shields.io/badge/Uploads-Multer-FF6600?style=flat-square)
 ![JWT](https://img.shields.io/badge/Auth-Stateless_JWT-000000?style=flat-square&logo=jsonwebtokens&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-121%2F121_Passing-4ade80?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-144%2F144_Passing-4ade80?style=flat-square)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 
 > **Location:** `ft_transcendence/backend/group-service`
 >
-> **Service Role:** B2 Microservice — Study Communities, Campus Isolation, Membership Workflows & Resources Vault
+> **Service Role:** B2 Microservice — Study Communities, Campus Isolation, Membership Workflows, Message History & Resources Vault
 
-The **Group Service** is an isolated backend microservice within the **StudyPeer** (`ft_transcendence`) ecosystem. It manages study group lifecycles across two community tiers (`general` and `team`), enforces campus-level visibility boundaries (`Rabat`, `Tetouan`, `Benguerir`, `Khouribga`), orchestrates atomic join-request approval workflows and role-based member management, provides a shared per-group **Resources Vault** (`NOTE`, `LINK`, and `FILE` uploads with protected attachment downloads and cascading disk cleanup), and enriches membership and resource records via fault-tolerant inter-service communication with the **Users Service (`B1`)**.
+The **Group Service** is an isolated backend microservice within the **StudyPeer** (`ft_transcendence`) ecosystem. It manages study group lifecycles across two community tiers (`general` and `team`), enforces campus-level visibility boundaries (`Rabat`, `Tetouan`, `Benguerir`, `Khouribga`), orchestrates atomic join-request approval workflows and role-based member management, serves cursor-paginated group chat message history (`GET /groups/:id/messages`), provides a shared per-group **Resources Vault** (`NOTE`, `LINK`, and `FILE` uploads with protected attachment downloads and cascading disk cleanup), and enriches membership, message, and resource records via fault-tolerant inter-service communication with the **Users Service (`B1`)**.
 
 ## Table of Contents
 
@@ -45,9 +45,9 @@ The **Group Service** is an isolated backend microservice within the **StudyPeer
 ```
 
 - **Database-per-Service Isolation:** Owns its dedicated PostgreSQL 17 instance (`groups_database`) managed via Prisma ORM migrations and cascade deletion rules.
-- **Stateless JWT Verification (`B1` Contract):** Authenticates incoming requests locally via `JWTauth.js` using a shared `JWT_SECRET` (`HS256`, issuer `user-service`, audience `ft-transcendence-services`). Extracts `sub` (42 student user ID) and `campus` directly from verified token claims without synchronous database or auth-service round-trips. Returns `401 Unauthorized` with `WWW-Authenticate: Bearer` and machine-readable `code` values (`NOT_AUTHENTICATED`, `TOKEN_INVALID`, `TOKEN_EXPIRED`).
+- **Stateless JWT Verification (`B1` Contract):** Authenticates incoming requests locally via `src/middleware/auth.js` using a shared `JWT_SECRET` (`HS256`, issuer `user-service`, audience `ft-transcendence-services`). Extracts `sub` (42 student user ID) and `campus` directly from verified token claims without synchronous database or auth-service round-trips. Returns `401 Unauthorized` with `WWW-Authenticate: Bearer` and machine-readable `code` values (`NOT_AUTHENTICATED`, `TOKEN_INVALID`, `TOKEN_EXPIRED`).
 - **Private File Storage & Cascading Cleanup:** Stores uploaded `FILE` resources on disk under `uploads/resources/` using UUID filenames (never exposed publicly), serves them through authenticated endpoints with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and removes orphaned files on errors, resource deletion, and group deletion.
-- **Fault-Tolerant Profile Enrichment:** Endpoints returning user lists (`GET /groups/:id/members`, `GET /groups/:id/join-request`, and `GET /groups/:id/resources`) batch-fetch user profiles from the B1 Users Service (`POST /users/batch`). If B1 is unreachable or returns missing records, the service degrades gracefully (`ProfilesLoaded: false` or `"Unknown user"` fallback) rather than failing the request.
+- **Fault-Tolerant Profile Enrichment:** Endpoints returning user lists (`GET /groups/:id/members`, `GET /groups/:id/join-request`, `GET /groups/:id/resources`, and `GET /groups/:id/messages`) batch-fetch user profiles from the B1 Users Service (`POST /users/batch`). If B1 is unreachable or returns missing records, the service degrades gracefully (`ProfilesLoaded: false` or `"Unknown user"` fallback) rather than failing the request.
 
 ## Engineering Highlights & Implemented Modules
 
@@ -57,13 +57,15 @@ The **Group Service** is an isolated backend microservice within the **StudyPeer
   - **Group-Level RBAC & Atomic Transactions:** Owners can promote/demote members (`PATCH /groups/:id/members/:memberId/role`) under row-level `FOR UPDATE` locks enforcing admin caps (`1` for `team`, `3` for `general`). Unified `DELETE /groups/:id/members/:memberId` handles both self-leave (`ADMIN`/`MEMBER`) and moderation kicks (`OWNER`/`ADMIN`). Approvals (`PATCH /groups/:id/join-request/:requestId/approve`) atomically delete the pending request and insert the member while respecting `memberLimit`.
 - **Multi-Scope Discovery & Filtering (`Advanced Search` — Minor Module, 1 pt):**
   - Unified `GET /groups` endpoint supporting `mine`, `pending`, and `discover` scopes, dynamic `type` filtering, case-insensitive substring `search`, chronological `sort` (`newest`/`oldest`), and offset pagination (`take`/`skip`) with metadata.
+- **Group Chat Message History (Cursor Pagination):**
+  - `GET /groups/:id/messages` serves member-only chat history ordered ascending, with cursor-based pagination (`before`, `limit` up to 100, default 30) returning `hasMore` and `nextCursor` so new messages inserted between pages never shift cursors or duplicate rows.
 - **Shared Resources Vault (`File Upload & Management System` — Minor Module, 1 pt):**
   - Supports `NOTE` entries (up to 10,000 characters), `LINK` entries (`https://`-only URLs), and `FILE` uploads via Multer (5 MB max: `PDF`, `PNG`, `JPEG`, `WEBP`, `TXT`, `MD`).
   - Organizes resources by category (`TUTORIAL`, `EXERCISE`, `DOCUMENTATION`, `OTHER`) with `?type=` and `?category=` query filtering.
   - Enforces author-or-moderator permissions (`OWNER` / `ADMIN` or creator) on `PATCH` and `DELETE`, locks `content` edits on `FILE` resources, and supports `description: null` to clear descriptions.
-  - **Protected Downloads & Cleanup:** `GET /groups/:id/resources/:resourceId/file` verifies disk availability and responds with `Content-Disposition: attachment` (sanitized UTF-8 filename) and `X-Content-Type-Options: nosniff`. Frontend preview modals fetch the file as an authenticated `Blob` (`URL.createObjectURL`). Uses `cleanupFileOnError` for failed uploads, unlinks files after DB deletion in `deleteResource`, and cascades physical file cleanup when deleting a group (`ENOENT`-safe).
+  - **Protected Downloads & Cleanup:** `GET /groups/:id/resources/:resourceId/file` verifies disk availability and responds with `Content-Disposition: attachment` (sanitized UTF-8 filename) and `X-Content-Type-Options: nosniff`. Uses `cleanupFileOnError` for failed uploads, unlinks files after DB deletion in `deleteResource`, and cascades physical file cleanup when deleting a group (`ENOENT`-safe).
 - **Schema-First Validation, Error Handling & Testability:**
-  - Centralized Zod middleware (`validate.js`) validating `params`, `query`, and `body` payloads with structured field-level errors, paired with Prisma (`P2025`) and `multer.MulterError` handling.
+  - Centralized Zod middleware (`src/middleware/validate.js`) validating `params`, `query`, and `body` payloads with structured field-level errors, paired with Prisma (`P2025`) and `multer.MulterError` handling.
   - Express app configuration is separated into `src/app.js` while `src/server.js` owns port binding so Supertest can test the API directly.
 
 ## Project Structure
@@ -71,35 +73,38 @@ The **Group Service** is an isolated backend microservice within the **StudyPeer
 ```text
 group-service/
 ├── prisma/
-│   └── schema.prisma             # PostgreSQL models, enums, unique & cascade relations
+│   └── schema.prisma               # PostgreSQL models, enums, unique & cascade relations
 ├── src/
 │   ├── appRouter/
-│   │   └── appRouter.js          # Route definitions, auth gate, RBAC, Multer & Zod bindings
+│   │   └── appRouter.js            # Route definitions, auth gate, RBAC, Multer & Zod bindings
 │   ├── controller/
-│   │   ├── control_groups.js     # Group CRUD, discovery, member listing, role updates & removal
-│   │   ├── control_resources.js  # NOTE/LINK/FILE CRUD, upload handling & safe downloads
-│   │   ├── healthcheck.js        # Service & database liveness check
-│   │   └── joinGroup.js          # Instant join, team join requests, and approvals/rejections
+│   │   ├── controll_groups.js      # Group CRUD & discovery
+│   │   ├── controll_members.js     # Member listing, role updates & removal/leave
+│   │   ├── controll_messages.js    # Group message history & cursor pagination
+│   │   ├── controll_requests.js    # Instant join, team join requests & approvals/rejections
+│   │   └── controll_resources.js   # NOTE/LINK/FILE CRUD, upload handling & safe downloads
 │   ├── middleware/
-│   │   ├── JWTauth.js            # B1-aligned Bearer JWT verification & req.user extraction
-│   │   ├── requireRole.js        # Group membership & role-based authorization gate
-│   │   ├── upload.js             # Multer disk storage, MIME/size limits & cleanupFileOnError
-│   │   └── validate.js           # Reusable Zod validation middleware (body, params, query)
+│   │   ├── auth.js                 # B1-aligned Bearer JWT verification & req.user extraction
+│   │   ├── healthcheck.js          # Service & database liveness check
+│   │   ├── multer_config.js        # Multer disk storage, MIME/size limits & cleanupFileOnError
+│   │   ├── requireRole.js          # Group membership & role-based authorization gate
+│   │   └── validate.js             # Reusable Zod validation middleware (body, params, query)
 │   ├── utils/
-│   │   ├── AppError.js           # Custom application error & centralized error handler
-│   │   └── utils.js              # Shared utilities (fetchProfiles with idField & fallback)
+│   │   ├── AppError.js             # Custom application error & centralized error handler
+│   │   └── utils.js                # Shared utilities (fetchProfiles with idField & fallback)
 │   ├── ZODSchema/
-│   │   └── GroupSchema.js        # Zod schemas for groups, updates, roles, IDs & resources
-│   ├── app.js                    # Express app, routes & global JSON/Multer error handler
-│   ├── db.js                     # Singleton PrismaClient instance
-│   └── server.js                 # Entry point binding HTTP listener
+│   │   └── sch_groups.js           # Zod schemas for groups, updates, roles, IDs, messages & resources
+│   ├── app.js                      # Express app, routes & global JSON/Multer error handler
+│   ├── db.js                       # Singleton PrismaClient instance
+│   └── server.js                   # Entry point binding HTTP listener
 ├── tests/
-│   └── groups.test.js            # Automated integration, RBAC, concurrency & cleanup suite
+│   ├── groups.test.js              # Automated integration, RBAC, concurrency & cleanup suite
+│   └── messages.test.js            # Message history, cursor pagination & cascade delete suite
 ├── uploads/
-│   └── resources/                # Private disk storage for uploaded FILE resources
-├── .env.example                  # Environment variable template
-├── docker-compose.yml            # PostgreSQL 17 container definition
-└── package.json                  # ES Module configuration, scripts, and dependencies
+│   └── resources/                  # Private disk storage for uploaded FILE resources
+├── .env.example                    # Environment variable template
+├── docker-compose.yml              # PostgreSQL 17 container definition
+└── package.json                    # ES Module configuration, scripts, and dependencies
 ```
 
 ## Database Schema
@@ -161,7 +166,7 @@ erDiagram
     }
 ```
 
-> **Note:** `join_team` acts as a self-cleaning pending queue with a unique `[groupID, userID]` constraint—rows are inserted upon request and deleted upon approval or rejection. The `message` table is provisioned in `schema.prisma` with `onDelete: Cascade` relations ready for upcoming real-time Socket.io group chat.
+> **Note:** `join_team` acts as a self-cleaning pending queue with a unique `[groupID, userID]` constraint—rows are inserted upon request and deleted upon approval or rejection. The `message` table stores group chat messages with `onDelete: Cascade` relations and powers `GET /groups/:id/messages`.
 
 ## Local Setup & Running with Docker
 
@@ -179,21 +184,21 @@ cd backend/group-service
 cp .env.example .env
 ```
 
-Update `.env` with your local database credentials, shared JWT secret, and B1 Users Service URL:
+Update `.env` with your local database credentials and shared JWT secret:
 
 ```env
 # PostgreSQL Docker Configuration
-POSTGRES_USER=your_db_user
-POSTGRES_PASSWORD=your_db_password
-POSTGRES_DB=groupsDB
+POSTGRES_USER=transcendence_user
+POSTGRES_PASSWORD=pwd
+POSTGRES_DB=db-name
 POSTGRES_PORT=5432
-DATABASE_PATH=your_path_to_your_database_volume
+DATABASE_PATH=path/to/db
 
 # Prisma Database Connection
 DATABASE_URL="postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:${POSTGRES_PORT}/${POSTGRES_DB}?schema=public"
 
-# Authentication & Inter-Service
-JWT_SECRET="your_shared_jwt_secret"
+# Authentication
+JWT_SECRET="secret"
 ```
 
 ### 2. Start PostgreSQL & Sync Prisma Schema
@@ -223,7 +228,7 @@ npm start
 
 All `/groups` routes require an `Authorization: Bearer <token>` header matching the B1 JWT contract.
 
-### Health, Groups, Membership & Join Requests
+### Health, Groups, Membership, Join Requests & Messages
 
 | Method | Endpoint | Auth / Role | Parameters / Body | Description |
 | :--- | :--- | :--- | :--- | :--- |
@@ -241,6 +246,7 @@ All `/groups` routes require an `Authorization: Bearer <token>` header matching 
 | `GET` | `/groups/:id/join-request` | `OWNER` / `ADMIN` | **Path:** `id` | Lists pending rows in `join_team` for a `team` group enriched with B1 profiles. |
 | `PATCH` | `/groups/:id/join-request/:requestId/approve` | `OWNER` / `ADMIN` | **Path:** `id`, `requestId` | Atomically deletes the `join_team` row and inserts the user into `member` as `MEMBER`. |
 | `PATCH` | `/groups/:id/join-request/:requestId/reject` | `OWNER` / `ADMIN` | **Path:** `id`, `requestId` | Deletes the pending join request row from `join_team`. |
+| `GET` | `/groups/:id/messages` | Group Member | **Path:** `id` · **Query:** `limit?` (1–100, default 30), `before?` | Fetches group message history ordered ascending with cursor pagination (`hasMore`, `nextCursor`). |
 
 ### Resources Vault
 
@@ -263,11 +269,12 @@ Run the full `node:test` + `supertest` suite from `backend/group-service/`:
 npm test
 ```
 
-`tests/groups.test.js` runs **121 tests across 23 suites** (all passing), covering:
+The test suite covers both `tests/groups.test.js` and `tests/messages.test.js`:
 
 - **Auth & Server Guardrails:** Missing/malformed/expired/tampered JWTs (`NOT_AUTHENTICATED`, `TOKEN_INVALID`, `TOKEN_EXPIRED`), malformed JSON payloads, and unknown routes.
 - **Groups, Membership & Isolation:** Campus isolation, pagination/search/sort, discovery exclusions, role hierarchy & admin caps, self-leave/kick, and cross-group ID mismatch (`404`).
 - **Concurrency & Race Conditions:** Simultaneous join-request approvals against `memberLimit`, concurrent admin promotions, and parallel resource read/write bursts.
+- **Message History & Pagination (`tests/messages.test.js`):** Member-only access (`OWNER`, `ADMIN`, `MEMBER`), `limit` & `before` validation, empty groups, cursor pagination without duplicates or shifting when new messages arrive, cross-group isolation, and cascade deletion on `DELETE /groups/:id`.
 - **Resources Vault & Disk Cleanup:** `NOTE` / `LINK` / `FILE` CRUD, `https://`-only link validation, `FILE` content edit lock, Multer size/type rejections, `X-Content-Type-Options: nosniff` + `Content-Disposition: attachment` headers, orphan cleanup on error, resource file deletion, and cascading disk cleanup on `DELETE /groups/:id` (including `ENOENT` tolerance).
 - **B1 Fallback:** Stubbed `globalThis.fetch` verifying both `ProfilesLoaded: true` (including `"Unknown user"` fallback for missing IDs) and `ProfilesLoaded: false` when B1 fails.
 
