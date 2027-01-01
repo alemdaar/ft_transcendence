@@ -215,7 +215,7 @@ export const leaderboard = async (req, res) => {
 // filter users that are not null 
     // const RightUsers = corresUsers.filter(users => users !== null)
 
-    return res.status(200).json({success: corresUsers})
+    return res.status(200).json({succes: corresUsers})
   } catch (error) {
     console.log(error)
     return res.status(500).json({error: "An error occurred while retrieving data"})

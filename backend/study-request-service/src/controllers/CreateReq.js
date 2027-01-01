@@ -2,7 +2,9 @@ import  {prisma}  from "../instanceDb.js"
 import { SessionMeetup } from "../validators/request.validator.js";
 import { IfindPost, IfindSession } from "./FindPost.js";
 import { earXpSession, earnBadge } from "../services/gamification.service.js";
-import { promise } from "zod";
+import { roomLogic } from "../services/mirotalk.service.js";
+import { fetchedData } from "./FetchB1.js";
+import { UserInfos } from "../services/mirotalk.service.js";
 
 export const studyReq = async (req, res) => {
 	const {sub} = req.user
@@ -397,6 +399,39 @@ export const arrived = async (req, res) => {
 		if (error.code === "P2025")
         	return res.status(409).json({error: "Session has changed or is no longer available"})
 		console.log(error)
+		return res.status(500).json({error: 'An error occurred while retrieving data'})
+	}
+}
+
+export const joinRoom = async (req, res) => {
+
+	const {id} = req.params, {sub} = req.user
+
+	try {
+		const session = await IfindSession(id)
+
+		if (!session)
+			return res.status(404).json({error: 'Session not found'})
+
+		const {request, helper_id} = session
+		const {status, mode, asker_id} = request
+
+		if (helper_id !== sub && asker_id !== sub)
+			return res.status(403).json({error: 'You are not authorized to perform this action'})
+
+		if (status !== 'claimed' || mode !== 'online')
+			return res.status(409).json({error: 'This post is not eligible for this operation'})
+
+		const getRoomId = await roomLogic(session)
+		if (!getRoomId)
+    		return res.status(404).json({ error: 'Session not found' });
+
+		const meetingUrl = await UserInfos(req, asker_id, helper_id, getRoomId)
+
+		return res.status(200).json({succes: meetingUrl})
+	} catch (error) {
+		console.log(error)
+		
 		return res.status(500).json({error: 'An error occurred while retrieving data'})
 	}
 }
